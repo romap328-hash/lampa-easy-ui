@@ -25,7 +25,7 @@
     if (window.easy_ui_plugin) return;
     window.easy_ui_plugin = true;
 
-    var VERSION = '0.9.10';
+    var VERSION = '0.9.11';
     window.easy_ui_version = VERSION;
 
     var KEY = {
@@ -66,6 +66,7 @@
     var AUTO_CHECK = 800;      // как часто смотрим, что показал мод
     var AUTO_SETTLE = 1500;    // пауза после переключения, пока мод очищает экран
     var AUTO_WAIT = 15000;     // сколько ждём ответа балансера, прежде чем считать его зависшим
+    var VOICE_WAIT = 30000;    // сколько ждём серии озвучки, в которой уже смотрели, прежде чем сдаться
     var MANAGED_WAIT = 45000;  // сколько ждём мод, который сам перебирает балансеры
     var FORGET = 600000;       // через сколько забываем попытки и цепочку
     var HISTORY_LIMIT = 200;   // сколько фильмов помнить
@@ -150,7 +151,8 @@
         return clean || withoutBrackets(name);
     }
 
-    function shortVoice(title) {
+    // Название озвучки на странице мода: без номера и скобок. В окнах «Смотреть» — своя shortVoice ниже
+    function modVoice(title) {
         return withoutBrackets(String(title || '').replace(/^\d+\.\s*/, ''));
     }
 
@@ -224,12 +226,13 @@
 
         /* Серии плиткой: по три в ряд, кадр из серии, номер и название */
         '.easy-ui-grid .explorer__files .scroll__body{display:-webkit-box;display:-webkit-flex;display:flex;',
-        '-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-content:flex-start;align-content:flex-start;margin-right:-1em}',
-        '.easy-ui-grid .explorer__files .scroll__body>*{width:100%;margin-right:1em}',
+        // Запас .7em со всех сторон: у крайних плиток при фокусе обводка и увеличение не обрезаются
+        '-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-content:flex-start;align-content:flex-start;margin-right:0;padding:.6em .2em 0}',
+        '.easy-ui-grid .explorer__files .scroll__body>*{width:-webkit-calc(100% - 1em);width:calc(100% - 1em);margin-left:.5em;margin-right:.5em;-webkit-box-sizing:border-box;box-sizing:border-box}',
         '.easy-ui-grid .explorer__files .scroll__body>.online{width:-webkit-calc(33.333% - 1em);width:calc(33.333% - 1em);',
-        'margin:0 1em 1.2em 0;padding:0;overflow:hidden;-webkit-box-sizing:border-box;box-sizing:border-box;',
+        'margin:0 .5em 1.2em;padding:0;overflow:hidden;-webkit-box-sizing:border-box;box-sizing:border-box;',
         'background-color:rgba(18,18,18,.88);-webkit-border-radius:.5em;border-radius:.5em}',
-        '.easy-ui-grid .explorer__files .scroll__body>.online.focus{margin:0 1em 1.2em 0;padding:0}',
+        '.easy-ui-grid .explorer__files .scroll__body>.online.focus{margin:0 .5em 1.2em;padding:0;box-shadow:0 0 0 .22em #fff;z-index:1}',
         '.easy-ui-grid .online .online__body{padding:.7em .9em 1em}',
         '.easy-ui-grid .online .online__body>div:first-child{display:none}',
         '.easy-ui-grid .online .online__title,.easy-ui-grid .online .online__quality{padding-left:0!important}',
@@ -258,7 +261,7 @@
         'font-size:.9em;font-weight:600;line-height:1.3;white-space:nowrap;background:rgba(0,0,0,.7);color:#fff}',
         '.easy-ui-mark--done{width:1.5em;height:1.5em;padding:0;border-radius:50%;text-align:center;line-height:1.5em;background:#fff;color:#000}',
         '.easy-ui-grid .online.easy-ui-tile .online__title{display:none}',
-        '.easy-ui-grid .online .easy-ui-stop{top:.5em;bottom:auto;right:.5em}',
+        '.easy-ui-grid .online .easy-ui-stop{top:.5em;bottom:auto;right:.5em;max-width:-webkit-calc(100% - 4em);max-width:calc(100% - 4em);overflow:hidden;text-overflow:ellipsis}',
 
         /* Где остановились: метка на серии и строка на карточке */
         '.easy-ui-last{position:relative}',
@@ -316,7 +319,9 @@
         // Фон карточки лишь чуть притемняем: Lampa делает его вдвое тусклее, и картинка хуже видна
         'body.easy-ui--card .full-start__background.loaded{opacity:.85}',
         '.easy-ui-chip span svg{width:1.2em;height:1.2em;vertical-align:middle}',
-        '.easy-ui-chip,.easy-ui-chip>*{max-width:none!important;text-overflow:clip!important}',
+        // Длинное значение в кнопке-фильтре — с многоточием, а не обрезано на краю экрана
+        '.easy-ui-chip,.easy-ui-chip>*{max-width:none!important}',
+        '.easy-ui-chip>div{max-width:16em!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis!important}',
 
         /* Все озвучки сразу: окно вариантов */
         // На карточке остаётся только наша «Смотреть» (плюс «Источники» про запас): кнопки модов
@@ -342,6 +347,21 @@
         '@-webkit-keyframes easyVoicesUp{from{opacity:0;-webkit-transform:translateY(-1.2em) scale(.97)}to{opacity:1;-webkit-transform:none}}',
         '@keyframes easyVoicesUp{from{opacity:0;transform:translateY(-1.2em) scale(.97)}to{opacity:1;transform:none}}',
 
+        /* Меню «Чем смотреть»: как на Apple TV — полупрозрачная тёмная панель, крупные пункты */
+        '.easy-pm{position:fixed;left:0;top:0;right:0;bottom:0;z-index:1000;background:rgba(0,0,0,.45);display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center}',
+        '.easy-pm__panel{width:32em;max-width:90%;padding:1.4em 1.1em 1.1em;-webkit-border-radius:1.5em;border-radius:1.5em;background:rgba(40,42,48,.82);-webkit-backdrop-filter:blur(40px) saturate(1.6);backdrop-filter:blur(40px) saturate(1.6);box-shadow:0 1.6em 5em rgba(0,0,0,.6)}',
+        '.easy-pm__title{font-size:1.3em;font-weight:600;margin:0 0 .25em .6em;color:#fff}',
+        '.easy-pm__sub{font-size:.85em;opacity:.55;margin:0 0 1em .7em;color:#fff}',
+        '.easy-pm__item{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;padding:.85em 1.1em;margin-bottom:.35em;-webkit-border-radius:.95em;border-radius:.95em;color:#fff;-webkit-transition:-webkit-transform .2s;transition:transform .2s}',
+        '.easy-pm__ico{width:2.2em;height:2.2em;margin-right:1em;-webkit-border-radius:.6em;border-radius:.6em;background:rgba(255,255,255,.14);display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;-webkit-flex-shrink:0;flex-shrink:0}',
+        '.easy-pm__ico svg{width:1.3em;height:1.3em}',
+        '.easy-pm__txt{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0}',
+        '.easy-pm__t{font-size:1.15em;font-weight:600}',
+        '.easy-pm__s{font-size:.8em;opacity:.6;margin-top:.15em}',
+        '.easy-pm__chk{width:1.3em;text-align:center;font-size:1.2em}',
+        '.easy-pm__item.focus{background:rgba(255,255,255,.92);color:#111;-webkit-transform:scale(1.06);transform:scale(1.06);box-shadow:0 .8em 1.8em rgba(0,0,0,.35)}',
+        '.easy-pm__item.focus .easy-pm__ico{background:rgba(0,0,0,.08)}',
+
         /* Окно сериала: шапка «Сезон» и «Источник», под ней серии плиткой */
         '.easy-series__head{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;padding:0 0 1em}',
         '.easy-series__head .easy-ui-chip{margin:0 1em 0 0}',
@@ -349,7 +369,11 @@
         '.easy-series .easy-voices__status.hide{display:none}',
         '.easy-series .easy-series__tile{position:relative}',
         '.easy-series .easy-series__tile--wait{visibility:hidden}',
-        '.easy-series .easy-series__source{margin:0 0 1.2em;width:100%!important}',
+        '.easy-series .easy-series__source{margin:0 .5em 1.2em;width:-webkit-calc(100% - 1em)!important;width:calc(100% - 1em)!important}',
+        // Плашки озвучек — одной строкой, иначе строка меняет высоту и серии под ней прыгают
+        '.easy-series__source .easy-voices-tags{max-height:1.9em;overflow:hidden}',
+        // Плашки в списке «Источник и озвучка»: на белом фоне пункта в фокусе — тёмные
+        '.selectbox-item.focus .easy-voices-q,.selectbox-item.focus .easy-voices-tag{background:rgba(0,0,0,.12)}',
         '.easy-series .easy-series__source.hide{display:none}',
         '.easy-series .explorer__files .scroll__body>.online{-webkit-border-radius:1em;border-radius:1em;overflow:hidden;background:rgba(255,255,255,.07)}',
         '.easy-series .easy-series__tile .time-line{position:absolute;height:.25em}',
@@ -394,7 +418,56 @@
         /* Вечерний режим: экран чуть темнее, кроме видео */
         '.easy-ui-dim{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9990;pointer-events:none;background:rgba(0,0,0,.22);display:none}',
         'body.easy-ui--dim .easy-ui-dim{display:block}',
-        'body.easy-ui--dim.easy-ui--playing .easy-ui-dim{display:none}'
+        'body.easy-ui--dim.easy-ui--playing .easy-ui-dim{display:none}',
+
+        /* EASY UI PLAYER: плеер Lampa в виде системного плеера Apple TV (только во время нашего запуска) */
+        'body.easy-ui--eplayer .player-info .head-backward,body.easy-ui--eplayer .player-info__title,body.easy-ui--eplayer .player-info__line,body.easy-ui--eplayer .player-info__values{display:none!important}',
+        'body.easy-ui--eplayer .player-video__paused{display:none!important}',
+        'body.easy-ui--eplayer .player-panel{background:-webkit-linear-gradient(top,rgba(0,0,0,0),rgba(0,0,0,.28));background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.28))}',
+        'body.easy-ui--eplayer .player-panel__body{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-orient:vertical;-webkit-flex-direction:column;flex-direction:column;padding:0 4.8em 2.4em}',
+        'body.easy-ui--eplayer .player-panel__apex{-webkit-box-ordinal-group:1;-webkit-order:0;order:0}',
+        'body.easy-ui--eplayer .player-panel__line-two{-webkit-box-ordinal-group:2;-webkit-order:1;order:1;-webkit-box-align:end;-webkit-align-items:flex-end;align-items:flex-end;margin:0 0 1.3em}',
+        'body.easy-ui--eplayer .player-panel__timeline{-webkit-box-ordinal-group:3;-webkit-order:2;order:2;height:.26em;margin:0;background:rgba(255,255,255,.28);-webkit-transition:height .15s;transition:height .15s}',
+        'body.easy-ui--eplayer .player-panel__line-one{-webkit-box-ordinal-group:4;-webkit-order:3;order:3;margin:.7em 0 0}',
+        'body.easy-ui--eplayer .player-panel__timenow,body.easy-ui--eplayer .player-panel__timeend{display:none}',
+        'body.easy-ui--eplayer .easy-ep-time{font-size:1.15em;font-weight:600;color:rgba(255,255,255,.9);font-variant-numeric:tabular-nums}',
+        'body.easy-ui--eplayer .easy-ep-time--left{margin-left:auto}',
+        'body.easy-ui--eplayer .player-panel__peding{background:rgba(255,255,255,.3)}',
+        'body.easy-ui--eplayer .player-panel__timeline.focus{box-shadow:none;height:.5em}',
+        'body.easy-ui--eplayer .player-panel__timeline.focus .player-panel__position>div:after{display:none}',
+        'body.easy-ui--eplayer .easy-ep-head{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0;padding-right:2em}',
+        'body.easy-ui--eplayer .easy-ep-head__small{font-size:1.2em;font-weight:600;color:rgba(255,255,255,.92);margin-bottom:.5em;white-space:pre;overflow:hidden;text-overflow:ellipsis}',
+        'body.easy-ui--eplayer .easy-ep-head__big{font-size:2.7em;line-height:1.12;font-weight:800;letter-spacing:-.02em;max-width:16em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}',
+        'body.easy-ui--eplayer .player-panel__left,body.easy-ui--eplayer .player-panel__right,body.easy-ui--eplayer .player-panel__center{width:auto;-webkit-box-flex:0;-webkit-flex:none;flex:none}',
+        'body.easy-ui--eplayer .player-panel__center{-webkit-box-ordinal-group:2;-webkit-order:1;order:1;margin-left:.9em}',
+        'body.easy-ui--eplayer .player-panel__left{-webkit-box-ordinal-group:3;-webkit-order:2;order:2}',
+        'body.easy-ui--eplayer .player-panel__right{-webkit-box-ordinal-group:4;-webkit-order:3;order:3}',
+        'body.easy-ui--eplayer .player-panel__mobile-visible,body.easy-ui--eplayer .player-panel__pip,body.easy-ui--eplayer .player-panel__volume,body.easy-ui--eplayer .player-panel__fullscreen,body.easy-ui--eplayer .player-panel__button--ai{display:none!important}',
+        'body.easy-ui--eplayer .player-panel__box-buttons{background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;margin:0!important}',
+        'body.easy-ui--eplayer .player-panel .button{width:2.8em;height:2.8em;padding:0;margin-left:.9em;-webkit-box-sizing:border-box;box-sizing:border-box;color:#fff;background:-webkit-linear-gradient(top,rgba(255,255,255,.34),rgba(255,255,255,.2));background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.2));border:.06em solid rgba(255,255,255,.4);box-shadow:inset 0 .07em .05em rgba(255,255,255,.6);-webkit-transition:-webkit-transform .15s;transition:transform .15s}',
+        'body.easy-ui--eplayer .player-panel__line-one{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center}',
+        'body.easy-ui--eplayer .player-panel__line-one .player-panel__center{-webkit-box-ordinal-group:1;-webkit-order:0;order:0;margin:0 0 0 .4em}',
+        'body.easy-ui--eplayer .player-panel__line-one .player-panel__center .button{width:1.9em;height:1.9em;margin:0;background:none;border-color:transparent;box-shadow:none}',
+        'body.easy-ui--eplayer .player-panel__line-one .player-panel__center .button svg{width:1.05em!important;height:1.05em!important}',
+        'body.easy-ui--eplayer .player-panel__line-one .player-panel__center .button.focus{background:#fff;color:#111;-webkit-transform:none;transform:none;box-shadow:none}',
+        'body.easy-ui--eplayer .player-panel .button svg{width:1.25em!important;height:1.25em!important}',
+        'body.easy-ui--eplayer .player-panel .button .tooltip{display:none}',
+        'body.easy-ui--eplayer .player-panel .button.focus{background:#fff;color:#111;border-color:#fff;-webkit-transform:scale(1.12);transform:scale(1.12);box-shadow:none}',
+        'body.easy-ui--eplayer .player-panel__quality{width:auto!important;padding:0 1em!important;-webkit-border-radius:1.4em!important;border-radius:1.4em!important;font-size:1em;font-weight:600}',
+        'body.easy-ui--eplayer .selectbox__layer{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}',
+        'body.easy-ui--eplayer.selectbox--open .selectbox__content{left:auto!important;top:auto!important;right:4.8em;bottom:8.6em;width:21em!important;max-height:62%;height:auto!important;-webkit-transform:none!important;transform:none!important;-webkit-animation:none!important;animation:none!important;-webkit-border-radius:1.6em;border-radius:1.6em;padding:.6em .5em .5em;background:-webkit-linear-gradient(top,rgba(255,255,255,.24),rgba(255,255,255,.12));background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.12));border:.06em solid rgba(255,255,255,.35);box-shadow:inset 0 .07em .05em rgba(255,255,255,.55);background-color:rgba(118,124,136,.86)!important}',
+        'body.easy-ui--eplayer .selectbox__head{padding:.5em 1em .3em}',
+        'body.easy-ui--eplayer.selectbox--open .selectbox__body{height:auto!important;max-height:24em!important;-webkit-box-flex:0;-webkit-flex-grow:0;flex-grow:0}',
+        'body.easy-ui--eplayer.selectbox--open .selectbox__body>.scroll{max-height:24em}',
+        'body.easy-ui--eplayer .selectbox__title{font-size:1.05em;font-weight:600;color:rgba(255,255,255,.7)}',
+        'body.easy-ui--eplayer .selectbox-item{padding:.6em 1em .6em 2.4em;-webkit-border-radius:1.3em;border-radius:1.3em}',
+        'body.easy-ui--eplayer .selectbox-item__title{font-size:1.2em;font-weight:600}',
+        'body.easy-ui--eplayer .selectbox-item__subtitle{font-size:.95em;margin-top:.1em;white-space:pre}',
+        'body.easy-ui--eplayer .selectbox-item.focus{background:#fff!important;color:#111}',
+        'body.easy-ui--eplayer .selectbox-item.selected:not(.nomark){padding-right:1em}',
+        'body.easy-ui--eplayer .selectbox-item.selected:not(.nomark)::after{right:auto;left:1em;width:.4em;height:.85em;margin-top:-.6em;border-width:0 .16em .16em 0}',
+        'body.easy-ui--eplayer .selectbox-item.focus::after{border-color:#111}',
+        'body.easy-ui--eplayer.selectbox--open .player .player-panel{display:block}'
     ].join('');
 
     function applyBodyClasses() {
@@ -691,6 +764,20 @@
         if (!items.length) {
             Lampa.Noty.show('Нет источника для просмотра: подключите онлайн-мод или парсер торрентов');
             return null;
+        }
+
+        // «Источники»: первым пунктом — окно со всеми серверами (туда «Смотреть» не ведёт, если смотрели в моде)
+        var winCard = enabled(KEY.voices) ? (Lampa.Activity.active() || {}).card : null;
+        if (winCard && winCard.id) {
+            items.unshift({
+                title: 'Все серверы - окно Easy UI',
+                subtitle: '«Смотреть» снова будет открывать это окно',
+                onSelect: function () {
+                    touchWindow(winCard);
+                    setTimeout(function () { if (isSeries(winCard)) openSeries(winCard); else openVoices(winCard, true); }, 0);
+                }
+            });
+            params.items = items;
         }
 
         if (!enabled(KEY.play)) return params;
@@ -1013,11 +1100,15 @@
         }
 
         if (chain && chain.card === card && chain.current) {
-            h.mods[card] = { key: chain.current, u: Date.now() };
+            h.mods[card] = { key: chain.current, u: Date.now(), via: 2 };   // via: записано с 0.9.11
             trimCards(h.mods);
         }
 
-        if (voice && voice !== '—' && (!foreign(voice) || attemptsFor(p.movieKey).voiceManual)) {
+        var tries = attemptsFor(p.movieKey);
+        var old = h.seen[card];
+        // Озвучку, которую плагин включил сам вместо прежней, не запоминаем поверх прежней
+        var mine = tries.voiceManual || (tries.voiceOwn && voiceId(voice) === voiceId(tries.voiceWant)) || !old || voiceId(old.v) === voiceId(voice);
+        if (voice && !emptyValue(voice) && mine && (!foreign(voice) || tries.voiceManual)) {
             h.seen[card] = { v: voice, u: Date.now() };
             trimCards(h.seen);
         }
@@ -1143,12 +1234,15 @@
         return 'other';
     }
 
+    // «Пусто» в шапке: свой «-» или длинное тире, которое ставят моды
+    function emptyValue(v) { return !v || v === '-' || v === '—'; }
+
     function groupValue(group) {
         if (typeof group.subtitle === 'string' && group.subtitle) return group.subtitle;
 
         var current = selectedOf(group.items || []);
 
-        return current ? current.title : '—';
+        return current ? current.title : '-';
     }
 
     function enhanceFilter(filter, params) {
@@ -1232,7 +1326,7 @@
         function sourceLabel() {
             var list = sources();
             var current = list ? selectedOf(list) : null;
-            var name = current ? shortServer(current.title) : '—';
+            var name = current ? shortServer(current.title) : '-';
             var record = attemptsFor(movieKey);
             var auto = enabled(KEY.auto) && !record.manual && list && !managed(list);
 
@@ -1268,7 +1362,7 @@
                 var value = groupValue(group);
 
                 elem.data('group', group);
-                elem.find('div').text(short(kind === 'voice' ? shortVoice(value) : value, 40));
+                elem.find('div').text(short(kind === 'voice' ? modVoice(value) : value, 40));
                 (lists[kind] || lists.other).push(key);
             });
 
@@ -1353,7 +1447,7 @@
                 };
 
                 if (isVoice) {
-                    var name = shortVoice(item.title);
+                    var name = modVoice(item.title);
                     var notes = [voiceKind(item.title), name !== $.trim(item.title) ? item.title : '', item.subtitle || ''].filter(Boolean);
 
                     entry.title = (h.stars.indexOf(item.title) >= 0 ? '★ ' : '') + name;
@@ -1363,11 +1457,11 @@
                 return entry;
             });
 
-            if (isVoice && value && value !== '—') {
+            if (isVoice && !emptyValue(value)) {
                 var starred = h.stars.indexOf(value) >= 0;
 
                 menu.push({
-                    title: starred ? 'Убрать звёздочку у «' + shortVoice(value) + '»' : '★ Любимая: «' + shortVoice(value) + '»',
+                    title: starred ? 'Убрать звёздочку у «' + modVoice(value) + '»' : '★ Любимая: «' + modVoice(value) + '»',
                     subtitle: starred ? '' : 'Любимые озвучки всегда сверху и включаются первыми',
                     star: value
                 });
@@ -1387,7 +1481,7 @@
 
                         store.stars = store.stars.slice(0, 20);
                         Lampa.Storage.set(HISTORY_KEY, store);
-                        say(at >= 0 ? 'Звёздочка убрана' : 'Озвучка «' + shortVoice(picked.star) + '» теперь любимая');
+                        say(at >= 0 ? 'Звёздочка убрана' : 'Озвучка «' + modVoice(picked.star) + '» теперь любимая');
                         closeMenuIfOpen();
                         back();
                         return;
@@ -1641,11 +1735,15 @@
             if (!host.length) return;
 
             if (!view.length) {
-                view = $('<div class="easy-ui-searching"><div class="easy-ui-spinner"></div><div class="easy-ui-searching__text"></div><div class="easy-ui-searching__note">«Назад» — выйти, кнопка сервера вверху — выбрать самому</div></div>');
+                view = $('<div class="easy-ui-searching"><div class="easy-ui-spinner"></div><div class="easy-ui-searching__text"></div><div class="easy-ui-searching__note">«Назад» - выйти, кнопка сервера вверху - выбрать самому</div></div>');
                 host.addClass('easy-ui-searching-host').append(view);
             }
 
             view.find('.easy-ui-searching__text').text(text);
+
+            // Шапку с кнопкой сервера не закрываем: заставка сама говорит её нажать
+            var head = host.find('.explorer__files-head').first();
+            if (head.length && head.is(':visible')) view.css('top', (head.position().top + head.outerHeight(true)) + 'px');
         }
 
         // Следующий сервер после неудачного: сначала те, что находили этот фильм или находят чаще
@@ -1691,7 +1789,7 @@
                 if (fallback) {
                     record.acceptForeign = true;
                     searching(null);
-                    say('Русской озвучки нет ни на одном сервере. Включил ' + shortServer(fallback.title) + ' — оригинал или субтитры');
+                    say('Русской озвучки нет ни на одном сервере. Включил ' + shortServer(fallback.title) + ' - оригинал или субтитры');
 
                     if (fallback !== current) {
                         watched = fallback.source;
@@ -1732,7 +1830,7 @@
                     if (record.voiceTried === best.title) return false;
 
                     record.voiceTried = best.title;
-                    say('Включил русскую озвучку: ' + shortVoice(best.title));
+                    say('Включил русскую озвучку: ' + modVoice(best.title));
                     api.applyVoice(best.title, false);
 
                     return true;
@@ -1767,7 +1865,7 @@
             if (checked || record.manual || managed(list) || !enabled(KEY.auto)) {
                 record.acceptForeign = true;
 
-                if (!checked) say('У ' + shortServer(current.title) + ' только оригинал или субтитры. Сменить — кнопка сервера вверху');
+                if (!checked) say('У ' + shortServer(current.title) + ' только оригинал или субтитры. Сменить - кнопка сервера вверху');
 
                 return false;
             }
@@ -1811,7 +1909,7 @@
             if (!row.length) return;
 
             var spot = spotOf(last.hash);
-            var done = spot.p >= DONE_PERCENT;
+            var done = spot.done;
 
             row.addClass('easy-ui-last');
             $('<div class="easy-ui-stop"></div>').text(!done && spot.t > 0 ? 'Остановились на ' + clock(spot.t) : 'Смотрели последней').appendTo(row);
@@ -1823,7 +1921,7 @@
                 for (var i = list.index(row) + 1; i < list.length; i++) {
                     var hash = list.eq(i).find('.time-line[data-hash]').attr('data-hash');
 
-                    if (!hash || spotOf(hash).p < DONE_PERCENT) {
+                    if (!hash || !spotOf(hash).done) {
                         next = list.eq(i);
                         break;
                     }
@@ -1842,7 +1940,7 @@
             var entry = seasonCache[tmdbId(movie) + ':' + last.s];
             var count = entry && entry.ready ? Object.keys(entry.map).length : 0;
 
-            if (count && last.e >= count && spotOf(last.hash).p >= DONE_PERCENT) return last.s + 1;
+            if (count && last.e >= count && spotOf(last.hash).done) return last.s + 1;
 
             return last.s;
         }
@@ -1900,17 +1998,24 @@
 
             if (!want) return false;
 
-            var has = group.items.some(function (item) { return item.title === want; });
+            // Точное название, а если у сервера оно записано чуть иначе — то же без номера, скобок и регистра
+            var hit = group.items.filter(function (item) { return item.title === want; })[0] ||
+                group.items.filter(function (item) { return voiceId(item.title) === voiceId(want); })[0];
 
             // Такой озвучки у этого сервера нет — дальше как обычно (русская по любимым)
-            if (!has) return false;
+            if (!hit) return false;
 
             record.voiceOwn = true;
+            record.voiceWant = hit.title;
 
-            if (groupValue(group) === want) return false;
+            if (groupValue(group) === hit.title || voiceId(groupValue(group)) === voiceId(hit.title)) return false;
 
-            say('Включил озвучку, в которой смотрели: ' + shortVoice(want));
-            api.applyVoice(want, false);
+            var cur = selectedOf(sources() || []);
+            record.voiceOwnAt = Date.now();
+            record.voiceOwnSource = cur ? cur.source : '';
+
+            say('Включил озвучку, в которой смотрели: ' + modVoice(hit.title));
+            api.applyVoice(hit.title, false);
             since = Date.now();
 
             return true;
@@ -1933,11 +2038,19 @@
 
         // На кадре: галочка у досмотренной серии, «осталось N мин» у начатой
         function tileMarks(p) {
+            var lr = progress().last[cardKey(movie)];
             p.find('.online.easy-ui-tile').each(function () {
                 var row = $(this);
                 var hash = row.find('.time-line[data-hash]').attr('data-hash');
                 var spot = hash ? spotOf(hash) : { t: 0, d: 0, p: 0 };
-                var done = spot.p >= DONE_PERCENT;
+                // Серии раньше последней смотренной — тоже просмотрены, даже без 95 %
+                var ep = null;
+                if (lr && lr.s && lr.e) {
+                    ep = row.data('easy-ui-ep') || tileEpisode(row);
+                    row.data('easy-ui-ep', ep);
+                }
+                var before = !!(ep && ep.sKnown && (ep.s < lr.s || (ep.s === lr.s && ep.e < lr.e)));
+                var done = spot.done || before;
                 var text = '';
 
                 if (done) text = '✓';
@@ -1959,8 +2072,10 @@
         // Сезон и серия плитки: из подписи мода («Сезон 2 / Серия 5», «S2 / Серия 5»), сезон — ещё и по хэшу
         function tileEpisode(row) {
             var title = $.trim(row.find('.online__title').first().text());
-            var s = +((title.match(/сезон\s*(\d+)/i) || title.match(/(\d+)\s*сезон/i) || title.match(/\bS(\d+)\b/) || [])[1] || 0);
-            var e = +((title.match(/серия\s*(\d+)/i) || title.match(/(\d+)\s*серия/i) || title.match(/\bE(\d+)\b/) || [])[1] || 0);
+            // «1 сезон 5 серия» — сначала число перед словом, иначе сезон прочитается как 5
+            var se = title.match(/\bS(\d+)\s*E(\d+)\b/i) || title.match(/(\d+)\s*сезон\D{0,5}(\d+)\s*серия/i) || title.match(/сезон\s*(\d+)\D+серия\s*(\d+)/i);
+            var s = +((se ? [0, se[1]] : null) || title.match(/(\d+)\s*сезон/i) || title.match(/сезон\s*(\d+)/i) || title.match(/\bS(\d+)\b/) || [])[1] || 0;
+            var e = +((se ? [0, se[2]] : null) || title.match(/серия\s*(\d+)/i) || title.match(/(\d+)\s*серия/i) || title.match(/(?:эпизод|episode)\s*(\d+)/i) || title.match(/(\d+)\s*эпизод/i) || title.match(/\bE(\d+)\b/) || [])[1] || 0;
             var hash = row.find('.time-line[data-hash]').attr('data-hash');
 
             if (!e) return null;
@@ -1973,7 +2088,7 @@
                 });
             }
 
-            return { s: s || 1, e: e };
+            return { s: s || 1, e: e, sKnown: !!s };
         }
 
         function dressTiles(p) {
@@ -2108,7 +2223,21 @@
             var waited = Date.now() - since;
 
             if (waited < AUTO_SETTLE) return;
-            if (state === 'loading' && waited < AUTO_WAIT) return;
+
+            // Включили озвучку, в которой смотрели: её серии грузятся дольше. Ждём, а сервер
+            // молча не меняем — иначе включится чужая озвучка и запомнится вместо прежней
+            if (record.voiceOwnAt && current.source === record.voiceOwnSource) {
+                if (Date.now() - record.voiceOwnAt < VOICE_WAIT) return;
+                record.voiceOwnAt = 0;
+                record.finished = true;
+                searching(null);
+                say('Озвучка «' + modVoice(record.voiceWant) + '» не загрузилась - выберите озвучку или сервер в шапке');
+                return;
+            }
+
+            // Сервер, на котором уже смотрели, ждём дольше: медленный, но фильм на нём есть
+            var limit = known && current.source === known ? AUTO_WAIT * 2 : AUTO_WAIT;
+            if (state === 'loading' && waited < limit) return;
 
             // Сервер ничего не нашёл или завис — пробуем следующий
             tryNext(list, current, record, 'не нашёл фильм');
@@ -2325,7 +2454,7 @@
                     return;
                 }
 
-                say('В озвучке «' + title + '» нет этой серии — вернул «' + previous + '»');
+                say('В озвучке «' + title + '» нет этой серии - вернул «' + previous + '»');
 
                 // Возвращаем прежнюю озвучку и снова включаем ту же серию
                 if (!p.applyVoice(previous)) return;
@@ -2395,7 +2524,145 @@
         return null;
     }
 
+    /* ---------- EASY UI PLAYER: плеер Lampa в виде системного плеера Apple TV ---------- */
+
+    var eplayerNext = null;   // подписи для следующего запуска: сверху мелко и крупно
+    var eplayerOn = false;
+    var eplayerEls = $();   // свои подписи в панели: плеер Lampa после закрытия вынимается из страницы целиком
+
+    function eplayerClean() {
+        // Кнопку паузы — обратно на её место в ряду кнопок Lampa.
+        // Ссылки держим сами: после закрытия плеер уже вынут со страницы и поиском не найти
+        if (eplayerCenter.length && eplayerCenter.parent().is('.player-panel__line-one') && eplayerHome.length) eplayerCenter.insertAfter(eplayerHome);
+        eplayerCenter = $();
+        eplayerHome = $();
+        eplayerEls.remove();
+        eplayerEls = $();
+        eplayerNow = $();
+        eplayerLeft = $();
+        eplayerShown = '';
+        $('.easy-ep-head, .easy-ep-time').remove();
+    }
+
+    function eplayerPrepare(small, big) {
+        eplayerNext = { small: small || '', big: big || '', u: Date.now() };
+    }
+
+    function eplayerClock(sec) {
+        sec = Math.max(0, Math.floor(sec || 0));
+        var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), x = sec % 60;
+        function two(n) { return (n < 10 ? '0' : '') + n; }
+        return (h ? h + ':' + two(m) : two(m)) + ':' + two(x);
+    }
+
+    function eplayerStart() {
+        var info = eplayerNext;
+        eplayerNext = null;
+        if (!info || Date.now() - info.u > 60000) {
+            // Обычный запуск плеера Lampa: следов нашего вида быть не должно
+            if (!eplayerOn) eplayerClean();
+            return;
+        }
+
+        eplayerOn = true;
+        $('body').addClass('easy-ui--eplayer');
+        eplayerClean();
+
+        var head = $('<div class="easy-ep-head"><div class="easy-ep-head__small"></div><div class="easy-ep-head__big"></div></div>');
+        head.find('.easy-ep-head__small').text(info.small);
+        head.find('.easy-ep-head__big').text(info.big);
+        var times = $('<div class="easy-ep-time easy-ep-time--now"></div><div class="easy-ep-time easy-ep-time--left"></div>');
+        $('.player-panel__line-two').first().prepend(head);
+        $('.player-panel__line-one').first().append(times);
+        // Как у Apple: пауза — маленький значок сразу после текущего времени, а не кружок в ряду кнопок
+        eplayerCenter = $('.player-panel__center').first();
+        eplayerHome = $('.player-panel__line-two .player-panel__left').first();
+        if (eplayerHome.length) times.first().after(eplayerCenter);
+        else eplayerCenter = $();
+        eplayerEls = head.add(times);
+        eplayerNow = times.first();
+        eplayerLeft = times.last();
+    }
+
+    function eplayerStop() {
+        eplayerOn = false;
+        eplayerNext = null;
+        $('body').removeClass('easy-ui--eplayer');
+        eplayerClean();
+    }
+
+    var eplayerNow = $(), eplayerLeft = $(), eplayerShown = '';
+    var eplayerCenter = $(), eplayerHome = $();   // кнопка паузы и место, откуда её взяли
+    // Пауза стоит под полосой, одна в своём ряду: «вправо» Lampa увела бы на полосу.
+    // Ведём на кнопки над полосой — как у Apple
+    // а с кнопок над полосой «вниз» и «влево» с первой — обратно к паузе
+    function eplayerKey(e) {
+        var dir = ARROWS[e.keyCode];
+        if (!eplayerOn || !dir || !eplayerCenter.length) return;
+        if (!eplayerCenter.parent().is('.player-panel__line-one')) return;
+        try { if (Lampa.Controller.enabled().name !== 'player_panel') return; } catch (err) { return; }
+        var panel = eplayerCenter.closest('.player-panel');
+        var own = eplayerCenter.find('.selector').filter(':visible');
+        var top = panel.find('.player-panel__line-two .selector').filter(':visible');
+        var target = null;
+        if (dir === 'right' && own.length && own.last().hasClass('focus')) target = top.first();
+        else if (top.filter('.focus').length && (dir === 'down' || (dir === 'left' && top.first().hasClass('focus')))) {
+            target = eplayerCenter.find('.player-panel__playpause').filter(':visible');
+            if (!target.length) target = own.first();
+        }
+        if (!target || !target.length) return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        Lampa.Controller.collectionFocus(target[0], panel);
+    }
+
+    function eplayerTick(e) {
+        if (!eplayerOn || !e || !(e.duration > 0)) return;
+        var now = eplayerClock(e.current), left = '-' + eplayerClock(e.duration - e.current);
+        // timeupdate идёт несколько раз в секунду — трогаем DOM, только когда цифры сменились
+        if (now + left === eplayerShown) return;
+        eplayerShown = now + left;
+        eplayerNow.text(now);
+        eplayerLeft.text(left);
+    }
+
+    // Пункты меню звука: «Дубляж» крупно, сервер и качество мелко - без номера «1 / »
+    function eplayerMenu(e) {
+        if (!eplayerOn || !e || !e.active || !Array.isArray(e.active.items)) return;
+        e.active.items.forEach(function (it) {
+            if (!it || typeof it !== 'object') return;
+            if (it.easyVoice) { it.title = it.easyVoice; it.subtitle = it.easySub || ''; e.active.title = 'Озвучка'; }
+            else if (typeof it.title === 'string') it.title = it.title.replace(/^\d+ \/ /, '');
+        });
+    }
+
+    // Озвучки внутри одного видео и других у сервера нет - их покажет сам системный плеер Apple TV
+    function nativeVoices(v, family) {
+        try { if (!Lampa.Platform.is('apple_tv')) return false; } catch (e) { return false; }
+        if (v.om || !(v.count > 1)) return false;
+        return (family || []).filter(function (o) { return o !== v && o.src === v.src && !o.om; }).length === 0;
+    }
+
+    function voiceItem(o, v, h, onSelect) {
+        var voice = shortVoice(pickVoice(o) || 'Озвучка');
+        var label = h ? heightLabel(h) : '';
+        return {
+            name: voice + (label ? ' ' + label : ''),
+            easyVoice: voice,
+            easySub: o.src + (label ? '   ' + label : ''),
+            ignore_translate: true,
+            selected: o === v,
+            onSelect: onSelect
+        };
+    }
+
     function watchPlayer() {
+        Lampa.Player.listener.follow('start', function () { try { eplayerStart(); } catch (e) {} });
+        Lampa.Player.listener.follow('destroy', function () { try { eplayerStop(); } catch (e) {} });
+        Lampa.PlayerVideo.listener.follow('timeupdate', function (e) { try { eplayerTick(e); } catch (err) {} });
+        try { Lampa.Select.listener.follow('preshow', function (e) { try { eplayerMenu(e); } catch (err) {} }); } catch (e) {}
+        window.addEventListener('keydown', function (e) { try { eplayerKey(e); } catch (err) {} }, true);
+
         Lampa.Player.listener.follow('start', function (data) {
             playerVoices = null;
 
@@ -2431,6 +2698,7 @@
     var PROGRESS_LIMIT = 600; // сколько серий и фильмов помнить
     var LAST_LIMIT = 200;     // сколько сериалов помнить
     var DONE_PERCENT = 95;    // с какого процента серия считается досмотренной (титры не мешают)
+    var DONE_TAIL = 150;      // или если до конца осталось меньше 2,5 минут (вышли на титрах)
     var NATIVE_PLAYERS = ['tvos', 'tvospro', 'tvosl', 'tvosSelect'];
 
     var progressData = null;
@@ -2513,6 +2781,13 @@
         saveProgressSoon();
     }
 
+    // Досмотрено: 95 % или вышли на титрах (осталось меньше 2,5 минут, а посмотрено больше 80 %)
+    function isDone(spot) {
+        if (!spot) return false;
+        if (spot.p >= DONE_PERCENT) return true;
+        return spot.d > 0 && spot.t > 0 && spot.d - spot.t <= DONE_TAIL && spot.t / spot.d >= 0.8;
+    }
+
     // Место просмотра: запись Lampa, а если в ней пусто или она старее — своя
     function spotOf(hash) {
         var own = progress().items[String(hash)];
@@ -2535,6 +2810,8 @@
         }
 
         if (!spot.p && spot.d) spot.p = Math.round(spot.t / spot.d * 100);
+
+        spot.done = isDone(spot);
 
         return spot;
     }
@@ -2633,8 +2910,31 @@
         return null;
     }
 
+    var seriesViews = []; // открытые окна сериала «Смотреть» — им тоже обновлять отметки после плеера
+
     function remarkPages() {
         pages.forEach(function (p) { p.remark(); });
+    }
+
+    // Окна сериала — только после плеера: при синхронизации отметок фокус не должен прыгать
+    function remarkSeries() {
+        seriesViews.forEach(function (v) { try { v.remark(); } catch (e) {} });
+    }
+
+    var launchMovie = null; // карточка, с которой запустили плеер, — для перехода по списку серий в плеере
+
+    // В плеере включили другую серию из списка: место и «последняя серия» — уже про неё
+    function notePlaylistEpisode(hash) {
+        var movie = launchMovie;
+        if (!movie || !movie.id || !hash || !(movie.name || movie.original_name || movie.number_of_seasons)) return;
+        var store = progress();
+        var key = cardKey(movie);
+        var old = store.last[key];
+        if (old && old.hash === hash) return;
+        var ep = episodeOf(movie, hash);
+        if (!ep) return;
+        store.last[key] = { hash: hash, s: ep.s, e: ep.e, u: Date.now() };
+        saveProgressSoon();
     }
 
     // Запомнить, что запустили: последняя серия сериала
@@ -2645,6 +2945,8 @@
         var movie = p ? p.movie : null;
 
         if (!movie || !movie.id) return;
+
+        launchMovie = movie;
 
         var hash = String(data.timeline.hash);
         var store = progress();
@@ -2660,6 +2962,7 @@
 
     function nativePlayer() {
         try {
+            if (Date.now() < innerUntil) return false;
             return Lampa.Platform.is('apple_tv') && NATIVE_PLAYERS.indexOf(Lampa.Storage.field('player')) >= 0;
         } catch (e) {
             return false;
@@ -2686,7 +2989,8 @@
             if (timeline && timeline.hash) {
                 var spot = spotOf(timeline.hash);
 
-                out.timeline = { hash: timeline.hash, percent: spot.p, time: spot.t, duration: spot.d, profile: timeline.profile };
+                // Досмотренное включаем сначала, иначе плеер откроется на титрах и сразу закроется
+                out.timeline = { hash: timeline.hash, percent: spot.done ? 0 : spot.p, time: spot.done ? 0 : spot.t, duration: spot.d, profile: timeline.profile };
             }
 
             if (data.subtitles && data.subtitles.length) out.subtitles = data.subtitles;
@@ -2705,16 +3009,43 @@
     }
 
     // LUXO пишет место просмотра под своим ключом, а не под ключом серии, и отметки Lampa не обновляются.
-    // Первый чужой ключ после запуска — это запущенная серия: копируем её место на ключ серии.
+    // При запуске запоминаем список серий, который ушёл плееру, и каждое обновление относим к своей
+    // серии: по ключу серии, по номеру, по адресу; чужой ключ - первый это запущенная серия,
+    // каждый следующий новый - следующая серия списка (плеер сам включает следующую).
     var LUXO_ALIAS_TTL = 12 * 3600 * 1000;
     var luxoLaunch = null;
+
+    function luxoCard(hash) {
+        var p = activePage();
+        return p && p.movie && p.movie.id ? p.movie : ownMovie(hash);
+    }
 
     function noteLuxoLaunch(data) {
         luxoLaunch = null;
 
         if (!data || data.iptv || !data.timeline || !data.timeline.hash || !nativePlayer()) return;
 
-        luxoLaunch = { hash: String(data.timeline.hash), profile: data.timeline.profile, u: Date.now(), alias: '' };
+        var hash = String(data.timeline.hash);
+        var list = [];
+
+        // Как у Lampa: в плеер уходят пункты с адресом; без места просмотра - тоже, номера не сбиваем
+        (Array.isArray(data.playlist) ? data.playlist : []).forEach(function (item) {
+            if (!item || typeof item.url !== 'string') return;
+            var t = item.timeline || {};
+            list.push({ hash: t.hash ? String(t.hash) : '', url: item.url, card: t.card, season: t.season, episode: t.episode, profile: t.profile });
+        });
+
+        var cur = -1;
+        list.forEach(function (it, i) { if (cur < 0 && it.hash === hash) cur = i; });
+        if (cur < 0) list.forEach(function (it, i) { if (cur < 0 && data.url && it.url === data.url) cur = i; });
+        if (cur < 0) { list = [{ hash: hash, url: data.url, card: data.timeline.card, season: data.timeline.season, episode: data.timeline.episode }]; cur = 0; }
+
+        luxoLaunch = {
+            hash: hash, profile: data.timeline.profile, u: Date.now(),
+            movie: luxoCard(hash), list: list, cur: cur, keys: {}, last: null,
+            // Плеер с выбором серии: серию могут выбрать любую - по порядку не угадываем
+            pick: (function () { try { return Lampa.Storage.field('player') === 'tvosSelect'; } catch (e) { return false; } })()
+        };
 
         primeLuxoShared(luxoLaunch);
     }
@@ -2723,13 +3054,12 @@
     // на весь сериал. Перед запуском кладём туда место именно этой серии, иначе он предложит
     // минуту прошлой серии. Ни разу не начатая серия — ячейку обнуляем, начнёт сначала.
     function primeLuxoShared(launch) {
-        var p = activePage();
-        var movie = p ? p.movie : null;
+        var movie = launch.movie;
 
-        if (!movie || p.isMovie()) return;
+        if (!movie || !isSeries(movie)) return;
 
         var spot = spotOf(launch.hash);
-        var done = spot.p >= DONE_PERCENT;
+        var done = spot.done;
         var names = [];
 
         [movie.original_name, movie.original_title].forEach(function (name) {
@@ -2789,25 +3119,123 @@
         if (luxoSent.length > 5) luxoSent.shift();
     }
 
+    // Что присылал LUXO (без адресов) - только в памяти, для проверки на телевизоре
+    var luxoGot = window.easy_ui_luxo_got = [];
+
+    function luxoIndex(L, test) {
+        for (var i = 0; i < L.list.length; i++) if (test(L.list[i], i)) return i;
+        return -1;
+    }
+
+    // Серия, к которой относится обновление LUXO; exact - узнали точно, а не по порядку
+    function luxoFind(L, info, hash) {
+        var i = luxoIndex(L, function (it) { return it.hash && it.hash === hash; });
+        if (i >= 0) return { i: i, exact: true, own: true };
+
+        var url = String(info.url || info.src || '').split('#')[0];
+        if (url) {
+            i = luxoIndex(L, function (it) { return it.url && it.url.split('#')[0] === url; });
+            if (i >= 0) return { i: i, exact: true };
+        }
+
+        var s = parseInt(info.season, 10), e = parseInt(info.episode, 10);
+        if (s >= 0 && e > 0) {
+            i = luxoIndex(L, function (it) { return +it.season === s && +it.episode === e; });
+            if (i < 0 && L.movie) {
+                var h = String(episodeHash(L.movie, s, e));
+                i = luxoIndex(L, function (it) { return it.hash && it.hash === h; });
+            }
+            if (i >= 0) return { i: i, exact: true };
+        }
+
+        var was = L.last;
+        var d = +info.duration || 0, t = +info.time || 0;
+        // Та же серия, что в прошлом обновлении: длительность та же, время рядом
+        var same = was && was.d > 0 && d > 0 && Math.abs(d - was.d) <= Math.max(5, was.d * 0.02) && Math.abs(t - was.t) < 60;
+        // Плеер сам включил следующую: другая длительность или начало сразу после титров
+        var next = was && ((was.d > 0 && d > 0 && !same && Math.abs(d - was.d) > Math.max(5, was.d * 0.02)) ||
+            (isDone({ t: was.t, d: was.d, p: was.p }) && t < 120 && was.t - t > 120));
+
+        if (L.keys.hasOwnProperty(hash)) {
+            i = L.keys[hash];
+
+            // Один ключ на все серии
+            if (was && was.key === hash && i === L.cur) {
+                if (next && !L.pick && L.cur + 1 < L.list.length) { i = L.cur + 1; L.keys[hash] = i; }
+                // Перемотка назад или другая серия той же длины - не понять; это обновление пропускаем,
+                // следующее сравним уже с этой точкой
+                else if (!same && !next && was.t - t > 120) { L.last = { key: hash, t: t, d: d, p: was.p }; return null; }
+            }
+            return L.lost ? null : { i: i };
+        }
+
+        if (L.lost) return null;
+
+        // Новый чужой ключ: первый - запущенная серия (или та же, что прошлое обновление),
+        // иначе - следующая серия списка
+        if (!was || same) i = L.cur;
+        else if (L.pick) { L.lost = true; return null; }
+        else i = L.cur + 1;
+        if (i >= L.list.length) return null;
+        L.keys[hash] = i;
+        return { i: i };
+    }
+
     function luxoUpdate(info) {
         if (typeof info === 'string') info = JSON.parse(info);
-        if (!info || !luxoLaunch || Date.now() - luxoLaunch.u > LUXO_ALIAS_TTL) return;
+
+        try {
+            luxoGot.push({ u: Date.now(), info: stripUrls(info) });
+            if (luxoGot.length > 30) luxoGot.shift();
+        } catch (e) {}
+
+        var L = luxoLaunch;
+        if (!info || !L || Date.now() - L.u > LUXO_ALIAS_TTL) return;
 
         var hash = String(info.hash || '');
+        if (!hash || !(info.time > 0)) return;
 
-        if (!hash || hash === luxoLaunch.hash || !(info.time > 0)) return;
+        var hit = luxoFind(L, info, hash);
+        if (!hit) return;
 
-        // Первый чужой ключ после запуска — запущенная серия. Другой ключ — в плеере перешли
-        // на другую серию списка; какую, не известно, поэтому её не трогаем.
-        if (!luxoLaunch.alias) luxoLaunch.alias = hash;
-        if (hash !== luxoLaunch.alias) return;
-
-        var params = { hash: luxoLaunch.hash, time: info.time, duration: info.duration, percent: info.percent };
+        var item = L.list[hit.i];
+        if (!item.hash) { L.last = { key: hash, t: +info.time || 0, d: +info.duration || 0, p: 0 }; return; }
+        var params = { hash: item.hash, time: info.time, duration: info.duration, percent: +info.percent || 0 };
 
         if (!params.percent && info.duration) params.percent = Math.round(info.time / info.duration * 100);
-        if (typeof luxoLaunch.profile !== 'undefined') params.profile = luxoLaunch.profile;
 
-        Lampa.Timeline.update(params);
+        L.last = { key: hash, t: +info.time || 0, d: +info.duration || 0, p: params.percent };
+
+        // Под ключом самой серии LUXO уже записал место сам
+        if (!hit.own) {
+            var profile = typeof item.profile !== 'undefined' ? item.profile : L.profile;
+            if (typeof profile !== 'undefined') params.profile = profile;
+            if (item.card) {
+                params.card = item.card;
+                if (typeof item.season !== 'undefined') params.season = item.season;
+                if (typeof item.episode !== 'undefined') params.episode = item.episode;
+            }
+            Lampa.Timeline.update(params);
+        }
+
+        if (hit.i !== L.cur) {
+            L.cur = hit.i;
+            luxoNoteLast(L, item);
+        }
+    }
+
+    // В системном плеере включилась другая серия: «последняя серия» - уже она
+    function luxoNoteLast(L, item) {
+        var movie = L.movie;
+        if (!movie || !movie.id || !isSeries(movie)) return;
+
+        var s = parseInt(item.season, 10), e = parseInt(item.episode, 10);
+        var ep = s >= 0 && e > 0 ? { s: s, e: e } : episodeOf(movie, item.hash);
+        if (!ep) return;
+
+        progress().last[cardKey(movie)] = { hash: item.hash, s: ep.s, e: ep.e, u: Date.now() };
+        saveProgressSoon();
+        remarkPages();
     }
 
     function hookLuxo() {
@@ -2859,12 +3287,12 @@
         if (!last) return;
 
         var spot = spotOf(last.hash);
-        var done = spot.p >= DONE_PERCENT;
+        var done = spot.done;
         var where = last.s && last.e ? 'сезон ' + last.s + ', серия ' + last.e : '';
         var time = !done && spot.t > 0 ? clock(spot.t) + (spot.d ? ' из ' + clock(spot.d) : '') : '';
         var text = '';
         var seen = loadHistory().seen[cardKey(movie)];
-        var voice = seen && seen.v ? ' · ' + shortVoice(seen.v) : '';
+        var voice = seen && seen.v ? ' · ' + modVoice(seen.v) : '';
 
         if (where) text = (done ? 'Последняя просмотренная: ' : 'Остановились: ') + where + (time ? ' · ' + time : '');
         else if (time) text = 'Остановились на ' + time;
@@ -2945,6 +3373,19 @@
             savedAt = 0;
         }));
 
+        // Переход на другую серию внутри плеера (по списку или сам): пишем место уже ей
+        try {
+            Lampa.PlayerPlaylist.listener.follow('select', guard('место каждые 5 с', function (e) {
+                var item = e && e.item;
+                if (!item || !item.timeline || !item.timeline.hash) return;
+                var hash = String(item.timeline.hash);
+                if (hash === playing) return;
+                playing = hash;
+                savedAt = 0;
+                if (enabled(KEY.resume)) notePlaylistEpisode(hash);
+            }));
+        } catch (err) {}
+
         Lampa.PlayerVideo.listener.follow('timeupdate', guard('место каждые 5 с', function (e) {
             if (!playing || !enabled(KEY.resume) || !e || !(e.duration > 0) || !(e.current > 0)) return;
             if (Date.now() - savedAt < 5000) return;
@@ -2954,12 +3395,24 @@
         }));
 
         // После плеера — метка и фокус на серии, которую смотрели (или на следующей)
+        // «destroy» и возврат из системного плеера приходят почти разом — один проход на оба
+        var afterTimer = null;
+        var playedSince = false;   // плеер запускали с прошлого прохода — окна сериала обновить
         function afterPlayer() {
             playing = null;
-            setTimeout(function () {
+            clearTimeout(afterTimer);
+            afterTimer = setTimeout(function () {
+                afterTimer = null;
                 try { remarkPages(); } catch (err) {}
+                // Плеер Lampa ещё открыт (вернулись в приложение посреди серии) — окна сериала обновим после него
+                var open = false;
+                try { open = Lampa.Player.opened(); } catch (err) {}
+                if (playedSince && !open) { playedSince = false; try { remarkSeries(); } catch (err) {} }
             }, 600);
         }
+        function notePlayed() { playedSince = true; }
+        Lampa.Player.listener.follow('start', notePlayed);
+        Lampa.Player.listener.follow('external', notePlayed);
 
         Lampa.Player.listener.follow('destroy', afterPlayer);
 
@@ -3165,7 +3618,7 @@
     }
 
     // Окна поверх страницы со своим «Назад» — их не трогаем
-    var OWN_BACK = ['select', 'modal', 'player', 'player_panel', 'head', 'menu', 'settings', 'settings_component', 'keyboard', 'easy_ui_poster'];
+    var OWN_BACK = ['select', 'modal', 'player', 'player_panel', 'head', 'menu', 'settings', 'settings_component', 'keyboard', 'easy_ui_poster', 'easy_ui_player_menu'];
 
     function wrapController() {
         var base = Lampa.Controller.add;
@@ -3308,7 +3761,10 @@
                 params: {
                     emit: {
                         onlyMore: function () {
-                            Lampa.Activity.push({ url: '', title: HOME_TITLE, component: 'favorite', type: 'history', page: 1 });
+                            // Туда же, куда ведёт «История» в меню Lampa (с CUB - история по дням)
+                            var to = null;
+                            try { if (typeof Lampa.Favorite.historyActivity === 'function') to = Lampa.Favorite.historyActivity(); } catch (e) {}
+                            Lampa.Activity.push($.extend({ url: '', title: HOME_TITLE, component: 'favorite', type: 'history', page: 1 }, to || {}));
                         }
                     }
                 }
@@ -3444,7 +3900,9 @@
         x.onreadystatechange = function () {
             if (x.readyState >= 2 && !fin) {
                 var ct = (x.getResponseHeader('content-type') || '') + '';
-                if (/video|octet/i.test(ct)) { end({ file: true }); try { x.abort(); } catch (e) {} }
+                // Списки HLS многие CDN отдают как octet-stream — такой ответ дочитываем
+                var hls = /mpegurl/i.test(ct) || /\.m3u8?(\?|#|$)/i.test(url);
+                if (!hls && /video|octet/i.test(ct)) { end({ file: true }); try { x.abort(); } catch (e) {} }
             }
         };
         x.onload = function () {
@@ -3498,6 +3956,11 @@
 
     function balancerName(name) {
         return (name || '').replace(/<[^>]+>/g, '').replace(/\s*[~\-–].*$/, '').replace(/\s*\(.*\)\s*$/, '').trim();
+    }
+
+    // Для сравнения озвучек: «1. LostFilm (rus)» и «LostFilm» — одна озвучка
+    function voiceId(t) {
+        return cleanVoice(bracketVoice(cleanVoice(String(t || '')))).toLowerCase().replace(/ё/g, 'е').replace(/[«»"]/g, '').replace(/\s+/g, ' ').trim();
     }
 
     function cleanVoice(v) {
@@ -3666,14 +4129,17 @@
                 if (p.m3u) return finish();
                 mp4Tracks(link.url, function (tracks) {
                     if (tracks && tracks.length > 1) {
-                        var names = [], ru = 0, first = '';
+                        // Названия — из самих дорожек: тогда у одного и того же файла, пришедшего
+                        // через разные озвучки сервера, список одинаковый, и строки склеиваются.
+                        // Имя озвучки сервера — только безымянной дорожке
+                        var names = [], ru = 0;
                         tracks.forEach(function (t) {
                             var name = bracketVoice(cleanVoice(t.name || ''));
                             var foreign = (t.lang && !/^(rus|und)$/i.test(t.lang)) || /^(original|оригинал)/i.test(name);
                             if (foreign) { if (names.indexOf('Оригинал') < 0) names.push('Оригинал'); return; }
                             ru++;
-                            if (ru === 1) { first = name.toLowerCase(); names.push(item.voice); }
-                            else names.push(name && name.toLowerCase() !== first ? name : item.voice + ' #' + ru);
+                            if (!name || /^(rus?|russian|русск(ий|ая))[\s_#-]*\d*$/i.test(name)) name = ru === 1 ? item.voice : item.voice + ' #' + ru;
+                            if (names.indexOf(name) < 0) names.push(name);
                         });
                         if (ru) { v.voices = names; v.count = names.length; v.named = ru; }
                     }
@@ -3684,11 +4150,20 @@
                     if (!v.count) v.count = v.voices.length;
                     if (!v.named) v.named = v.voices.length;
 
-                    // Одно и то же видео с двух серверов — оставляем лучшее
+                    // Одно и то же видео: тот же файл (сервер отдаёт его на каждую озвучку)
+                    // или тот же набор озвучек — оставляем лучшее
+                    v.file = v.src + '|' + String(link.url || '').split('?')[0];
                     var sig = v.src + '|' + v.voices.join(',');
-                    var same = rec.variants.filter(function (o) { return o.src + '|' + o.voices.join(',') === sig; })[0];
+                    // По файлу склеиваем только многодорожечные: у иных серверов адрес один, а озвучка — в параметрах
+                    var same = rec.variants.filter(function (o) { return !v.m3u && !o.m3u && o.file === v.file && v.count > 1 && o.count === v.count; })[0] ||
+                        rec.variants.filter(function (o) { return o.src + '|' + o.voices.join(',') === sig; })[0];
                     if (!same) rec.variants.push(v);
-                    else if (v.h > same.h) rec.variants[rec.variants.indexOf(same)] = v;
+                    else {
+                        // Запоминаем, через какие озвучки сервера пришло то же видео, — чтобы «Смотреть» его узнал
+                        var names = (same.aliases || [pickVoice(same)]).concat(v.aliases || [pickVoice(v)]);
+                        if (v.h > same.h) { rec.variants[rec.variants.indexOf(same)] = v; same = v; }
+                        same.aliases = names.filter(function (x, i) { return x && names.indexOf(x) === i; });
+                    }
 
                     rec.variants.sort(byQuality);
                     voicesDone(rec);
@@ -3903,47 +4378,136 @@
     // Что включали у фильма последним: поставщик и озвучка. «Смотреть» потом включает это же сразу
     var PICKS_KEY = 'easy_ui_movie_pick';
 
-    function pickOf(movie) {
+    // Запись без сервера - только отметка «окно открывали» (touchWindow), это не прошлый выбор
+    function pickRaw(movie) {
         try { return (Lampa.Storage.get(PICKS_KEY, '{}') || {})[cardKey(movie)] || null; } catch (e) { return null; }
+    }
+
+    function pickOf(movie) {
+        var p = pickRaw(movie);
+        return p && p.src ? p : null;
+    }
+
+    // Озвучка варианта для памяти: та, что назвал сервер, а не первая дорожка в файле
+    // (дорожки читаются не всегда, и первой бывает «Оригинал»)
+    function pickVoice(v) {
+        if (v.pickVoice) return v.pickVoice;
+        if (v.item && v.item.voice) return v.item.voice;
+        return v.voices.filter(function (x) { return x !== 'Оригинал' && !/^ещё \d+/.test(x); })[0] || v.voices[0] || '';
     }
 
     function rememberPick(movie, v) {
         try {
             var all = Lampa.Storage.get(PICKS_KEY, '{}') || {};
             if (typeof all !== 'object') all = {};
-            all[cardKey(movie)] = { src: v.src, voice: v.voices[0] || '', u: Date.now() };
+            all[cardKey(movie)] = { src: v.src, voice: pickVoice(v), file: v.file ? 1 : 0, u: Date.now() };
             var keys = Object.keys(all).sort(function (a, b) { return (all[b].u || 0) - (all[a].u || 0); });
             keys.slice(200).forEach(function (k) { delete all[k]; });
             Lampa.Storage.set(PICKS_KEY, all);
         } catch (e) {}
     }
 
-    function samePick(v, pick) { return !!pick && v.src === pick.src && (v.voices[0] || '') === pick.voice; }
+    // «Смотреть» снова открывает окно, а не мод: отметка «окно новее»
+    function touchWindow(movie) {
+        try {
+            var all = Lampa.Storage.get(PICKS_KEY, '{}') || {};
+            if (typeof all !== 'object') all = {};
+            var key = cardKey(movie);
+            all[key] = $.extend({ src: '', voice: '' }, all[key] || {}, { u: Date.now() });
+            Lampa.Storage.set(PICKS_KEY, all);
+        } catch (e) {}
+    }
+
+    // Точно тот же вариант: источник и озвучка сервера (у склеенного файла — любая из его озвучек сервера;
+    // записи до 0.9.11 хранят первую дорожку)
+    function samePick(v, pick) {
+        if (!pick || v.src !== pick.src) return false;
+        return pickVoice(v) === pick.voice || (v.aliases || []).indexOf(pick.voice) >= 0 || (!pick.file && v.voices[0] === pick.voice);
+    }
+
+    // Тот же источник, и нужная озвучка есть среди дорожек варианта
+    function nearPick(v, pick) { return !!pick && v.src === pick.src && !!pick.voice && v.voices.indexOf(pick.voice) >= 0; }
+
+    function findPick(list, pick) {
+        return list.filter(function (v) { return samePick(v, pick); })[0] || list.filter(function (v) { return nearPick(v, pick); })[0] || null;
+    }
 
     // Место в фильме — как у модов (Online Mod считает так же), чтобы «продолжить» работало и в них
     function movieHash(movie) { return Lampa.Utils.hash(movie.original_title || movie.original_name || movie.title || ''); }
 
-    function playVariant(movie, v, inner) {
+    // Карточку - в историю Lampa, как делают моды: ряд «История просмотра», «Продолжить просмотр», CUB
+    function addHistory(movie) {
+        try { if (movie && movie.id) Lampa.Favorite.add('history', movie, 100); } catch (e) {}
+    }
+
+    // Место просмотра с привязкой к карточке - по ней CUB собирает «Историю» по дням.
+    // В старой Lampa без Timeline.link - как раньше
+    function cardLink(movie, s, e) {
+        try { return typeof Lampa.Timeline.link === 'function' ? Lampa.Timeline.link(movie, s, e) : null; } catch (err) { return null; }
+    }
+
+    function timelineOf(hash, movie, s, e) {
+        var meta = cardLink(movie, s, e);
+        return meta ? Lampa.Timeline.view(hash, meta) : Lampa.Timeline.view(hash);
+    }
+
+    // Запуск из нашего окна: у окна нет страницы мода, карточку для системного плеера берём отсюда
+    var ownLaunch = null;
+
+    function ownMovie(hash) {
+        if (!ownLaunch || Date.now() - ownLaunch.u > 60000 || String(hash) !== ownLaunch.hash) return null;
+        var movie = ownLaunch.movie;
+        ownLaunch = null;   // один запуск - одна карточка
+        return movie;
+    }
+
+    // В историю - когда видео правда включается, а не при нажатии
+    function addHistoryLater(movie) {
+        setTimeout(function () { addHistory(movie); }, 1500);
+    }
+
+    // Запуск плеера после поиска ссылки: только для последнего нажатия
+    var launchSeq = 0;
+    function startPlayer(data, my, movie) {
+        if (my !== launchSeq) return;
+        if (movie) {
+            addHistory(movie);
+            if (data.timeline && data.timeline.hash) ownLaunch = { movie: movie, hash: String(data.timeline.hash), u: Date.now() };
+        }
+        Lampa.Player.play(data);
+    }
+
+    function playVariant(movie, v, inner, ep, voices) {
+        var my = ++launchSeq;   // нажали ещё раз, пока искали ссылку, — включится только последнее
         rememberPick(movie, v);
-        if (v.om) return omPlayVariant(v);
-        var data = { title: (movie.title || movie.name) + ' — ' + v.src, url: v.link.url };
-        if (inner) data.launch_player = 'inner';
+        launchMovie = movie;
+        prepareLaunch(!!inner);
+        if (ep && inner) eplayerPrepare(ep[0], ep[1]);
+        if (voices && inner && !v.om) mergeNext = voices;
+        var hash = movieHash(movie);
+        // «Остановились на …» - и для запуска через Online Mod
         try {
-            var hash = movieHash(movie);
-            data.timeline = Lampa.Timeline.view(hash);
             progress().last[cardKey(movie)] = { hash: String(hash), s: 0, e: 0, u: Date.now() };
             saveProgressSoon();
+        } catch (e) {}
+        if (v.om) return omPlayVariant(v, movie, hash);
+        var data = { title: (movie.title || movie.name) + ' - ' + v.src, url: v.link.url };
+        if (inner) data.launch_player = 'inner';
+        try {
+            data.timeline = timelineOf(hash, movie);
+            // Досмотренный фильм — сначала, а не с титров
+            if (data.timeline && spotOf(hash).done) data.timeline = $.extend({}, data.timeline, { time: 0, percent: 0 });
         } catch (e) {}
         // Для HLS отдаём весь список: в нём озвучки, их покажет меню звука плеера
         if (!v.m3u && v.link.quality && typeof v.link.quality === 'object') data.quality = v.link.quality;
         if (v.link.subtitles) data.subtitles = v.link.subtitles;
 
         var renamed = relayPlaylist(v);
-        if (!renamed) return Lampa.Player.play(data);
+        if (!renamed) return startPlayer(data, my, movie);
 
         relayWorks((Lampa.Storage.get('easy_ui_relay', '') + '').trim(), function (ok) {
             if (ok) data.url = renamed;
-            Lampa.Player.play(data);
+            startPlayer(data, my, movie);
         });
     }
 
@@ -3952,38 +4516,155 @@
     // с другой озвучкой с той же минуты (место у фильма общее)
     function playMerged(movie, v, rec) {
         var family = rec.variants.filter(function (o) { return o.src === v.src && !o.om && o.link; });
-        mergeNext = family.map(function (o) {
-            return {
-                name: 'Озвучка: ' + shortVoice(o.voices[0] || 'Озвучка') + (o.h ? ' · ' + heightLabel(o.h) : ''),
-                ignore_translate: true,
-                selected: o === v,
-                onSelect: function () {
-                    if (o === v) return;
-                    try { Lampa.Player.close(); } catch (e) {}
-                    setTimeout(function () { playMerged(movie, o, rec); }, 400);
-                }
-            };
+        var voices = family.map(function (o) {
+            return voiceItem(o, v, o.h, function () {
+                if (o === v) return;
+                try { Lampa.Player.close(); } catch (e) {}
+                setTimeout(function () { playMerged(movie, o, rec); }, 400);
+            });
         });
-        playVariant(movie, v, true);
+        playVariant(movie, v, true, [shortVoice(pickVoice(v) || '') + '   ' + v.src, movie.title || movie.name || ''], voices);
     }
 
-    // Долгое нажатие на вариант: чем открыть
-    function choosePlayer(movie, v, rec) {
-        var ctrl = Lampa.Controller.enabled().name;
-        var same = rec.variants.filter(function (o) { return o.src === v.src && !o.om; }).length;
-        Lampa.Select.show({
-            title: 'Чем открыть',
-            items: [
-                { title: 'Системный плеер Apple TV', subtitle: 'Как обычно', how: 'native' },
-                { title: 'Плеер-объединитель', subtitle: 'Плеер Lampa: все озвучки ' + escapeHtml(v.src) + ' (' + same + ') в меню звука, смена — с той же минуты', how: 'merge' }
-            ],
-            onSelect: function (a) {
-                Lampa.Controller.toggle(ctrl);
-                if (a.how === 'merge' && !v.om) playMerged(movie, v, rec);
-                else playVariant(movie, v);
-            },
-            onBack: function () { Lampa.Controller.toggle(ctrl); }
+    /* ---------- Меню «Чем смотреть» ---------- */
+
+    // Выбранный плеер запоминается, и «Смотреть» включает им сразу, без вопроса Lampa.
+    // native — системный плеер Apple TV, lampa — плеер Lampa, easy — EASY UI PLAYER (наш:
+    // плеер Lampa, в меню звука которого все озвучки сервера, смена — с той же минуты)
+    var PLAYER_CHOICE = 'easy_ui_player_choice';
+    var nativeUntil = 0;   // пока идёт запуск системным плеером — Lampa не спрашивает, каким
+    var innerUntil = 0;    // пока идёт запуск плеером Lampa — место и субтитры системному не готовим
+
+    function playerChoice() {
+        var c = Lampa.Storage.get(PLAYER_CHOICE, 'native') + '';
+        return ['native', 'lampa', 'easy'].indexOf(c) >= 0 ? c : 'native';
+    }
+
+    function playerLabel(c) {
+        return { native: 'Apple TV', lampa: 'Lampa', easy: 'EASY UI PLAYER' }[c || playerChoice()];
+    }
+
+    // Запуск не состоялся: ничего от него не должно достаться следующему (запуску мода и т.п.)
+    function launchFail(my) {
+        if (my !== launchSeq) return;
+        eplayerNext = null;
+        mergeNext = null;
+        nativeUntil = innerUntil = 0;
+        try { Lampa.Player.runas(''); } catch (e) {}
+    }
+
+    // Перед каждым запуском: плеер Lampa или системный — по выбору
+    function prepareLaunch(inner) {
+        eplayerNext = null;   // наш вид плеера и список озвучек - только если запуск сам их попросит
+        mergeNext = null;
+        nativeUntil = inner ? 0 : Date.now() + 20000;
+        innerUntil = inner ? Date.now() + 20000 : 0;
+        try { Lampa.Player.runas(inner ? 'inner' : ''); } catch (e) {}
+    }
+
+    // Настройка Lampa «Плеер» может быть «выбирать каждый раз» — на время нашего запуска
+    // системным плеером отвечаем ей обычным системным плеером
+    function wrapPlayerField() {
+        if (Lampa.Storage.easyUiPlayerField) return;
+        Lampa.Storage.easyUiPlayerField = true;
+        var base = Lampa.Storage.field;
+        Lampa.Storage.field = function (name) {
+            var value = base.apply(this, arguments);
+            if (name === 'player' && Date.now() < nativeUntil) {
+                try { if (!Lampa.Platform.is('apple_tv')) return value; } catch (e) { return value; }
+                return ['tvos', 'tvospro', 'tvosl'].indexOf(value) >= 0 ? value : 'tvos';
+            }
+            return value;
+        };
+        function done() { nativeUntil = 0; innerUntil = 0; }
+        Lampa.Player.listener.follow('external', done);
+        Lampa.Player.listener.follow('start', done);
+        Lampa.Player.listener.follow('destroy', done);
+    }
+
+    var PLAYER_ICONS = {
+        native: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 7.2c-1.6-1.2-4.2-1.4-5.9.2C4.3 9 4.4 12.5 5.6 15.3c.9 2.1 2.4 4.6 4.2 4.6.8 0 1.3-.5 2.2-.5s1.4.5 2.2.5c1.8 0 3.3-2.5 4.2-4.6 1.2-2.8 1.3-6.3-.5-7.9-1.7-1.6-4.3-1.4-5.9-.2z"/><path fill="currentColor" d="M12.3 6.6c.1-1.9 1.3-3.4 3.3-3.8-.1 2-1.4 3.5-3.3 3.8z"/></svg>',
+        // Логотип Lampa — с её сайта (lampa.mx/icons)
+        lampa: '<svg viewBox="0 0 420 420"><g transform="translate(0,420) scale(0.1,-0.1)" fill="currentColor"><path d="M2007 3654 c-1 -1 -35 -5 -76 -8 -147 -13 -340 -67 -491 -137 -430 -202 -752 -597 -859 -1055 -32 -138 -36 -183 -35 -379 0 -199 18 -307 76 -480 53 -160 168 -367 270 -489 90 -108 234 -240 335 -306 l48 -31 -49 43 c-282 246 -452 544 -504 884 -14 95 -7 373 12 464 78 375 287 686 604 899 70 47 258 141 282 141 9 0 20 4 25 9 14 13 208 58 285 67 115 13 322 8 421 -11 503 -97 912 -455 1069 -935 54 -165 65 -238 64 -435 0 -195 -16 -295 -69 -449 -84 -243 -247 -477 -440 -631 -90 -71 -86 -73 11 -6 234 162 438 410 547 667 44 103 88 247 102 335 3 19 9 59 14 89 17 100 7 383 -18 497 -90 426 -327 775 -682 1006 -209 135 -440 218 -681 243 -56 6 -256 12 -261 8z"/><path d="M1955 3079 c-103 -14 -130 -20 -224 -51 -416 -137 -723 -489 -804 -921 -21 -113 -20 -312 3 -427 20 -100 53 -208 76 -250 l14 -25 -5 25 c-21 101 -26 294 -10 370 3 14 8 41 11 60 51 295 268 592 549 750 98 55 259 109 375 126 67 10 248 11 300 3 25 -4 63 -11 85 -14 51 -9 171 -49 242 -81 123 -57 205 -116 319 -229 170 -169 279 -389 311 -626 13 -100 6 -311 -13 -364 -5 -14 -4 -17 4 -10 6 6 24 51 41 100 97 292 76 633 -56 900 -135 271 -367 486 -643 593 -60 24 -182 57 -245 68 -57 9 -271 12 -330 3z"/><path d="M1981 2364 c-148 -40 -262 -128 -330 -255 -145 -268 -20 -605 264 -717 62 -25 112 -33 190 -33 221 1 407 137 478 349 88 261 -49 544 -310 639 -85 31 -214 38 -292 17z"/><path d="M1429 2209 c-13 -17 -29 -36 -34 -42 -51 -59 -119 -200 -147 -306 -16 -58 -21 -108 -22 -216 -1 -136 4 -170 39 -280 93 -288 335 -508 640 -582 76 -18 251 -24 335 -11 178 27 349 115 479 248 77 77 86 88 127 155 88 145 124 268 129 435 6 201 -37 353 -144 517 -68 103 -107 144 -74 78 56 -110 81 -228 78 -357 -3 -93 -8 -131 -32 -203 -81 -252 -293 -443 -553 -499 -89 -20 -265 -14 -350 12 -254 76 -442 267 -511 519 -47 171 -21 409 57 531 24 36 10 37 -17 1z"/></g></svg>',
+        // Наш: палочка «I» и play
+        easy: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="3.6" height="16" rx="1.8" fill="currentColor"/><path d="M10.6 5.6c0-1.2 1.3-1.9 2.3-1.3l8.4 6.4c.9.7.9 2 0 2.6l-8.4 6.4c-1 .7-2.3 0-2.3-1.3z" fill="currentColor" opacity=".55"/></svg>'
+    };
+
+    function refreshPlayerChips() {
+        $('.easy-ui-player-chip .easy-series__value').text(playerLabel());
+    }
+
+    function playerChip() {
+        var chip = $('<div class="simple-button simple-button--filter selector easy-ui-chip easy-ui-player-chip"><span>Плеер</span><div class="easy-series__value"></div></div>');
+        chip.find('.easy-series__value').text(playerLabel());
+        chip.on('hover:enter', function () { openPlayerMenu(); });
+        return chip;
+    }
+
+    // Меню в стиле Apple TV: крупные пункты, фокус — светлая подложка и увеличение.
+    // onPick(choice) — что сделать после выбора (например, сразу включить вариант)
+    function openPlayerMenu(onPick, note) {
+        var prev = Lampa.Controller.enabled().name;
+        var cur = playerChoice();
+        var wrap = $('<div class="easy-pm"><div class="easy-pm__panel"><div class="easy-pm__title">Чем смотреть</div>' +
+            '<div class="easy-pm__sub">Выбранный плеер запоминается - «Смотреть» включает сразу</div><div class="easy-pm__list"></div></div></div>');
+        var list = wrap.find('.easy-pm__list');
+        var items = [
+            { id: 'native', title: 'Системный плеер Apple TV' },
+            { id: 'lampa', title: 'Плеер Lampa' },
+            { id: 'easy', title: 'EASY UI PLAYER', sub: note || 'Все озвучки сервера в меню звука, смена - с той же минуты' }
+        ];
+        var start = null;
+
+        function close() {
+            wrap.remove();
+            Lampa.Controller.toggle(prev);
+        }
+
+        items.forEach(function (it) {
+            var el = $('<div class="easy-pm__item selector"><div class="easy-pm__ico"></div><div class="easy-pm__txt"><div class="easy-pm__t"></div></div><div class="easy-pm__chk"></div></div>');
+            el.find('.easy-pm__ico').html(PLAYER_ICONS[it.id]);
+            el.find('.easy-pm__t').text(it.title);
+            if (it.sub) $('<div class="easy-pm__s"></div>').text(it.sub).appendTo(el.find('.easy-pm__txt'));
+            if (it.id === cur) { el.find('.easy-pm__chk').text('✓'); start = el[0]; }
+            el.on('hover:enter', function () {
+                Lampa.Storage.set(PLAYER_CHOICE, it.id);
+                close();
+                refreshPlayerChips();
+                if (onPick) onPick(it.id);
+            });
+            list.append(el);
         });
+
+        $('body').append(wrap);
+
+        Lampa.Controller.add('easy_ui_player_menu', {
+            toggle: function () {
+                Lampa.Controller.collectionSet(wrap);
+                Lampa.Controller.collectionFocus(start || list.children()[0], wrap);
+            },
+            up: function () { if (Navigator.canmove('up')) Navigator.move('up'); },
+            down: function () { if (Navigator.canmove('down')) Navigator.move('down'); },
+            left: function () {},
+            right: function () {},
+            back: close
+        });
+        Lampa.Controller.toggle('easy_ui_player_menu');
+    }
+
+    // Включить вариант фильма выбранным плеером
+    function launchVariant(movie, v, rec) {
+        var c = playerChoice();
+        // EASY UI PLAYER: все озвучки в одном видео - системным плеером, иначе - наш вид плеера Lampa
+        if (c === 'easy' && nativeVoices(v, rec.variants)) return playVariant(movie, v, false);
+        if (c === 'easy' && !v.om) return playMerged(movie, v, rec);
+        playVariant(movie, v, c !== 'native');
+    }
+
+    // Долгое нажатие на вариант: то же меню, после выбора сразу включаем
+    function choosePlayer(movie, v, rec) {
+        var same = rec.variants.filter(function (o) { return o.src === v.src && !o.om; }).length;
+        openPlayerMenu(function () { launchVariant(movie, v, rec); }, v.om ? '' : 'Все озвучки ' + v.src + ' (' + same + ') в меню звука, смена - с той же минуты');
     }
 
     // Строка варианта: «Название — поставщик», плашка качества, число озвучек, озвучки плашками.
@@ -4014,25 +4695,29 @@
 
         function autoPlay() {
             if (!auto) return false;
-            if (moved) { auto = null; return false; }
-            var hit = rec.variants.filter(function (v) { return samePick(v, auto); })[0];
+            if (moved) { auto = null; draw(); return false; }
+            try { if (Lampa.Player.opened()) return false; } catch (e) {}
+            // Пока ищут остальные — ждём точно тот же вариант; ответили все — годится и похожий
+            var hit = rec.variants.filter(function (v) { return samePick(v, auto); })[0] || (rec.pending <= 0 ? findPick(rec.variants, auto) : null);
             if (hit) {
                 if (!active) return false;   // окно ещё не на экране — включим в start
                 auto = null;
                 status.removeClass('easy-voices__status--busy').text('Включаем то, что смотрели: ' + hit.src + (hit.voices[0] ? ' · ' + shortVoice(hit.voices[0]) : ''));
-                playVariant(movie, hit);
+                launchVariant(movie, hit, rec);
                 return true;
             }
-            if (rec.pending <= 0) auto = null;   // все ответили, а прежнего варианта нет — выбирает человек
+            // Все ответили, а прежнего варианта нет — выбирает человек; надпись «Ищем…» убираем
+            if (rec.pending <= 0) { auto = null; draw(); }
             return false;
         }
 
         function row(v) {
             var el = $('<div class="easy-voices-row selector' + (motion() !== 'off' ? ' easy-voices-new' : '') + '"></div>');
-            fillVariant(el, (movie.title || movie.name || '') + ' — ' + v.src, v, '');
+            fillVariant(el, (movie.title || movie.name || '') + ' - ' + v.src, v, '');
             el.on('hover:focus', function () { focused = el[0]; scroll.update(el, true); });
-            el.on('hover:enter', function () { playVariant(movie, v); });
-            el.on('hover:long', function () { choosePlayer(movie, v, rec); });
+            // Выбрали сами — автозапуск больше не нужен, иначе он включит фильм второй раз
+            el.on('hover:enter', function () { auto = null; launchVariant(movie, v, rec); });
+            el.on('hover:long', function () { auto = null; choosePlayer(movie, v, rec); });
             // Иначе при перестановке строк анимация появления повторится
             setTimeout(function () { el.removeClass('easy-voices-new'); }, 600);
             return el;
@@ -4061,7 +4746,7 @@
             }
             status.toggleClass('easy-voices__status--busy', rec.pending > 0);
             status.text(auto ? 'Ищем то, что смотрели: ' + auto.src + (auto.voice ? ' · ' + shortVoice(auto.voice) : '') + '…' :
-                rec.pending > 0 ? 'Ищем на всех серверах… найдено: ' + rec.variants.length : (rec.variants.length ? 'Найдено вариантов: ' + rec.variants.length : 'Вариантов не нашлось — откройте «Источники»'));
+                rec.pending > 0 ? 'Ищем на всех серверах… найдено: ' + rec.variants.length : (rec.variants.length ? 'Найдено вариантов: ' + rec.variants.length : 'Вариантов не нашлось - откройте «Источники»'));
             if (active && Lampa.Controller.enabled().name === 'content') focus();
             autoPlay();
         }
@@ -4079,6 +4764,7 @@
         }
 
         this.create = function () {
+            scroll.append($('<div class="easy-ui-head easy-series__head"></div>').append(playerChip()));
             scroll.append(status);
             scroll.append(body);
             // Высота списка — экран минус шапка, иначе список растёт за экран и не прокручивается
@@ -4251,6 +4937,7 @@
             h: videoHeight(first.maxquality || keys[0] || ''), cam: VOICES_CAM.test(voice + ' ' + eps[0].text),
             episodes: {}
         };
+        v.pickVoice = v.voices[0] || '';   // для памяти: дорожки из видео потом могут поменять список
         eps.forEach(function (x) { v.episodes[x.e] = x.d; });
         v.total = Object.keys(v.episodes).length;
 
@@ -4302,44 +4989,77 @@
         });
     }
 
+    // Ключ серии как у Lampa и модов. Если у карточки два разных оригинальных названия —
+    // берём то, под которым уже есть запись, иначе как у модов (original_title первым)
     function episodeHash(movie, s, e) {
-        return Lampa.Utils.hash([s, s > 10 ? ':' : '', e, movie.original_name || movie.original_title || ''].join(''));
+        function make(name) { return Lampa.Utils.hash([s, s > 10 ? ':' : '', e, name || ''].join('')); }
+        var a = movie.original_title, b = movie.original_name;
+        if (a && b && a !== b) {
+            var ha = make(a), hb = make(b);
+            if (progress().items[String(hb)] && !progress().items[String(ha)]) return hb;
+            try { var vb = Lampa.Timeline.view(hb); if (vb && vb.percent > 0 && !(progress().items[String(ha)])) return hb; } catch (err) {}
+            return ha;
+        }
+        return make(a || b || '');
     }
 
-    function playEpisode(movie, s, e, v) {
+    function playEpisode(movie, s, e, v, family) {
+        var my = ++launchSeq;   // нажали ещё раз, пока искали ссылку, — включится только последнее
         var d = v.episodes[e];
-        if (!d) return;
+        if (!d) return say('Этой серии нет у ' + v.src + ' - выберите другой источник');
+        rememberPick(movie, v);
+        launchMovie = movie;
+        var choice = playerChoice();
+        // EASY UI PLAYER: озвучки в одном видео - системным плеером, иначе - наш вид плеера Lampa
+        var inner = choice === 'lampa' || (choice === 'easy' && !(v.multi && nativeVoices(v, family)));
+        prepareLaunch(inner);
+        if (choice === 'easy' && inner) {
+            var name = movie.name || movie.title || '';
+            eplayerPrepare(name, name + ' - ' + s + ' сезон, ' + e + ' серия');
+            var same = v.om ? [] : (family || []).filter(function (o) { return o.src === v.src && !o.om && o.episodes && o.episodes[e]; });
+            if (same.length > 1) {
+                mergeNext = same.map(function (o) {
+                    return voiceItem(o, v, o.h, function () {
+                        if (o === v) return;
+                        try { Lampa.Player.close(); } catch (err) {}
+                        setTimeout(function () { playEpisode(movie, s, e, o, family); }, 400);
+                    });
+                });
+            }
+        }
         if (v.om) return omPlayEpisode(movie, s, e, v);
         resolveVoice({ method: d.method, url: d.url, qualities: d.quality, subtitles: d.subtitles }, function (link) {
-            if (!link) return say('Серия не открылась — выберите другой источник');
+            if (my !== launchSeq) return;   // уже нажали другую серию
+            if (!link) { launchFail(my); return say('Серия не открылась - выберите другой источник'); }
 
             var data = {
-                title: (movie.name || movie.title) + ' — ' + s + ' сезон, ' + e + ' серия · ' + v.src,
+                title: (movie.name || movie.title) + ' - ' + s + ' сезон, ' + e + ' серия · ' + v.src,
                 url: link.url
             };
+            if (inner) data.launch_player = 'inner';
             try {
                 progress().last[cardKey(movie)] = { hash: String(episodeHash(movie, s, e)), s: s, e: e, u: Date.now() };
                 saveProgressSoon();
             } catch (err) {}
-            try { data.timeline = Lampa.Timeline.view(episodeHash(movie, s, e)); } catch (err) {}
+            try { data.timeline = timelineOf(episodeHash(movie, s, e), movie, s, e); } catch (err) {}
             if (link.subtitles) data.subtitles = link.subtitles;
 
             var relay = (Lampa.Storage.get('easy_ui_relay', '') + '').trim();
             if (!relay) {
                 if (link.quality && typeof link.quality === 'object') data.quality = link.quality;
-                return Lampa.Player.play(data);
+                return startPlayer(data, my, movie);
             }
             // Короткие названия озвучек в меню плеера — как у фильмов
             xprobe(link.url, function (p) {
                 if (!p || !p.m3u) {
                     if (link.quality && typeof link.quality === 'object') data.quality = link.quality;
-                    return Lampa.Player.play(data);
+                    return startPlayer(data, my, movie);
                 }
                 var renamed = relayPlaylist({ m3u: p.m3u, base: p.base, voices: v.voices });
-                if (!renamed) return Lampa.Player.play(data);
+                if (!renamed) return startPlayer(data, my, movie);
                 relayWorks(relay, function (ok) {
                     if (ok) data.url = renamed;
-                    Lampa.Player.play(data);
+                    startPlayer(data, my, movie);
                 });
             });
         });
@@ -4357,14 +5077,17 @@
         var status = $('<div class="easy-voices__status"></div>');
         var tiles = [];
         var season = 0;
-        var picked = null;     // выбранный вручную вариант (src|озвучки)
+        var picked = null;     // выбранный вариант { src, voice }: вручную или нажатием на серию
+        var wanted = pickOf(movie);   // что смотрели в прошлый раз — ждём его, пока ищут остальные
+        var shown = null;      // вариант, серии которого сейчас на экране
         var last = null;
         var active = false;
         var timer = null;
         var drawnKey = '';
         var moved = false;     // пользователь уже нажимал пульт — тогда источник и фокус не меняем
+        var seasonAuto = true; // сезон выбрал плагин, а не человек
 
-        head.append(seasonBtn).append(voiceBtn);
+        head.append(seasonBtn).append(voiceBtn).append(playerChip());
 
         function seasons() {
             var list = Object.keys(rec.seasons).map(Number).filter(Boolean);
@@ -4376,32 +5099,55 @@
         function resumeSpot() {
             var last = progress().last[cardKey(movie)];
             if (!last || !last.s || !last.e) return null;
-            return { s: last.s, e: last.e, done: spotOf(last.hash).p >= DONE_PERCENT };
+            return { s: last.s, e: last.e, done: spotOf(last.hash).done };
         }
 
+        var probed = null;   // { key, best } — итог перебора серий в startSeason
         function startSeason() {
             var list = seasons();
             if (!list.length) return 0;
             var spot = resumeSpot();
-            if (spot && list.indexOf(spot.s) >= 0) return spot.s;
-            // Сезон, где остановились: последний с начатой серией
+            if (spot && list.indexOf(spot.s) >= 0) {
+                // Досмотрели последнюю серию сезона — сразу следующий сезон
+                var data = rec.data[spot.s];
+                var had = data && data.variants.some(function (v) { return v.episodes[spot.e + 1]; });
+                var biggest = data ? Math.max.apply(null, data.variants.map(function (v) { return Math.max.apply(null, Object.keys(v.episodes).map(Number).concat([0])); }).concat([0])) : 0;
+                // Серии источника ещё не пришли — число серий из TMDB
+                var entry = seasonCache[tmdbId(movie) + ':' + spot.s];
+                if (!biggest && entry && entry.ready) biggest = Object.keys(entry.map).length;
+                if (spot.done && !had && biggest && spot.e >= biggest && list.indexOf(spot.s + 1) >= 0) return spot.s + 1;
+                return spot.s;
+            }
+            // Сезон, где остановились: последний с начатой серией.
+            // Перебор дорогой (сезоны × 40 серий) — один раз на список сезонов
+            var probeKey = list.join();
+            if (probed && probed.key === probeKey) return probed.best;
             var best = list[0];
             list.forEach(function (s) {
                 for (var e = 1; e <= 40; e++) {
                     try { if (Lampa.Timeline.view(episodeHash(movie, s, e)).percent > 0) best = s; } catch (err) {}
                 }
             });
+            probed = { key: probeKey, best: best };
             return best;
         }
+
+        function pickFor(v) { return { src: v.src, voice: pickVoice(v) }; }
 
         function current() {
             var data = rec.data[season];
             if (!data || !data.variants.length) return null;
-            if (picked) {
-                var same = data.variants.filter(function (v) { return v.src + '|' + v.voices[0] === picked; })[0];
-                if (same) return same;
-            }
-            return data.variants[0];
+            var want = picked || wanted;
+            var hit = want ? findPick(data.variants, want) : null;
+            return hit || data.variants[0];
+        }
+
+        // Человек начал действовать — дальше источник и озвучку сами не меняем
+        function lock() {
+            if (picked || !shown) return;
+            // Пока ищется то, что смотрели, чужой вариант стрелками не закрепляем
+            if (wanted && rec.pending > 0 && !findPick([shown], wanted)) return;
+            picked = pickFor(shown);
         }
 
         function chips() {
@@ -4410,23 +5156,27 @@
             voiceBtn.find('.easy-series__value').text(cur ? shortVoices(cur.voices.filter(function (x) { return !/^ещё \d+/.test(x); })).slice(0, 2).join(', ') + ' · ' + cur.src : '…');
             var v = current();
             var data = rec.data[season];
-            var more = data && data.variants.length > 1 ? 'ещё вариантов: ' + (data.variants.length - 1) + ' — нажмите' : '';
-            if (v) fillVariant(sourceBtn, (movie.name || movie.title || '') + ' — ' + v.src, v, more);
+            var more = data && data.variants.length > 1 ? 'ещё вариантов: ' + (data.variants.length - 1) + ' - нажмите' : '';
+            if (v) fillVariant(sourceBtn, (movie.name || movie.title || '') + ' - ' + v.src, v, more);
             else sourceBtn.empty().append($('<div class="easy-voices-row__title"></div>').text('Ищем источник…'));
             sourceBtn.toggleClass('hide', !v).toggleClass('selector', !!v);
         }
 
         function draw() {
-            if (!season) season = startSeason();
+            // Пока человек ничего не нажимал, сезон уточняем по мере ответов (досмотрели сезон — следующий)
+            if (!season || (seasonAuto && !moved)) { var ns = startSeason(); if (ns) season = ns; }
             if (season) seasonData(rec, season);
             var v = current();
-            // Пользователь уже смотрит на серии этого источника — не подменяем его найденным позже
-            if (moved && v && !picked) picked = v.src + '|' + v.voices[0];
+            shown = v;
             chips();
             var data = rec.data[season];
+            var waiting = !picked && wanted && v && !findPick(data ? data.variants : [], wanted);
             status.toggleClass('easy-voices__status--busy', rec.pending > 0);
-            status.text(rec.pending > 0 ? 'Ищем на всех серверах… вариантов: ' + (data ? data.variants.length : 0) : (v ? '' : 'Серий не нашлось — откройте «Источники»'));
-            status.toggleClass('hide', !status.text());
+            status.text(rec.pending > 0 ?
+                (waiting ? 'Ищем то, что смотрели: ' + wanted.src + (wanted.voice ? ' · ' + shortVoice(wanted.voice) : '') + '…' : 'Ищем на всех серверах… вариантов: ' + (data ? data.variants.length : 0)) :
+                (!v ? 'Серий не нашлось - откройте «Источники»' : waiting ? 'Прежней озвучки сейчас нет: ' + wanted.src + (wanted.voice ? ' · ' + shortVoice(wanted.voice) : '') : ''));
+            // Место под строкой держим всегда, чтобы серии не прыгали, когда она пустеет
+            status.css('visibility', status.text() ? '' : 'hidden');
 
             var key = season + '|' + (v ? v.src + v.voices.join() + v.total : '');
             if (key === drawnKey) return;
@@ -4445,6 +5195,7 @@
             // Досмотрели серию — фокус на следующую, нет — на ту же
             var want = spot && spot.s === season ? (spot.done ? spot.e + 1 : spot.e) : 0;
             if (want && nums.indexOf(want) < 0) want = 0;
+            var myTiles = [], mySeason = season;
             nums.forEach(function (e) {
                 var hash = episodeHash(movie, season, e);
                 var view = spotOf(hash);
@@ -4457,21 +5208,27 @@
                 row.find('.online__body').append($('<div class="easy-ui-ep"></div>').text(own ? e + '. ' + own : 'Серия ' + e));
 
                 var p = view.p || 0;   // spotOf отдаёт процент в поле p
-                if (p >= DONE_PERCENT) { row.addClass('easy-ui-done'); $('<div class="easy-ui-mark easy-ui-mark--done">✓</div>').appendTo(thumb); }
+                // Серии раньше последней смотренной — тоже просмотрены, даже без 95 %
+                var seen = view.done || !!(spot && (season < spot.s || (season === spot.s && e < spot.e)));
+                if (seen) { row.addClass('easy-ui-done'); $('<div class="easy-ui-mark easy-ui-mark--done">✓</div>').appendTo(thumb); }
                 else if (p > 0) {
                     $('<div class="easy-ui-mark"></div>').text('начата').appendTo(thumb);
                     $('<div class="time-line"><div style="width:' + p + '%"></div></div>').appendTo(row);
                 }
-                if (keepEp ? e === keepEp : want ? e === want : !target && p < DONE_PERCENT) target = row;
+                if (keepEp ? e === keepEp : want ? e === want : !target && !seen) target = row;
 
                 row.on('hover:focus', function () { last = row[0]; scroll.update(row, true); });
-                row.on('hover:enter', function () { playEpisode(movie, season, e, current() || v); });
+                // Включаем то, что нарисовано на экране, и с этого момента держим этот вариант
+                row.on('hover:enter', function () { picked = pickFor(v); playEpisode(movie, season, e, v, (rec.data[season] || {}).variants); });
                 scroll.append(row);
                 tiles.push(row);
+                myTiles.push(row);
             });
 
             seasonInfo(movie, season, function (episodes) {
-                tiles.forEach(function (row, i) {
+                // Ответ пришёл после перерисовки или смены сезона — эти плитки уже не на экране
+                if (season !== mySeason || tiles[0] !== myTiles[0]) return;
+                myTiles.forEach(function (row, i) {
                     var info = episodes[nums[i]];
                     if (!info) return;
                     if (info.name) row.find('.easy-ui-ep').text(nums[i] + '. ' + info.name);
@@ -4519,6 +5276,7 @@
                 onBack: function () { Lampa.Controller.toggle(ctrl); },
                 onSelect: function (it) {
                     season = it.s;
+                    seasonAuto = false;
                     drawnKey = '';
                     Lampa.Controller.toggle(ctrl);
                     draw();
@@ -4535,7 +5293,7 @@
                 title: 'Источник и озвучка',
                 items: data.variants.map(function (v) {
                     return {
-                        title: escapeHtml(v.src) + ' — ' + v.count + ' ' + voicesPlural(v.count) + ' · ' + v.total + ' сер.',
+                        title: escapeHtml(v.src) + ' - ' + v.count + ' ' + voicesPlural(v.count) + ' · ' + v.total + ' сер.',
                         subtitle: qualityBadge(v) +
                             '<div class="easy-voices-tags">' + shortVoices(v.voices).map(function (t) { return '<span class="easy-voices-tag">' + escapeHtml(t) + '</span>'; }).join('') + '</div>',
                         selected: v === cur,
@@ -4544,7 +5302,7 @@
                 }),
                 onBack: function () { Lampa.Controller.toggle(ctrl); },
                 onSelect: function (it) {
-                    picked = it.v.src + '|' + it.v.voices[0];
+                    picked = pickFor(it.v);
                     drawnKey = '';
                     Lampa.Controller.toggle(ctrl);
                     draw();
@@ -4559,7 +5317,14 @@
         sourceBtn.on('hover:focus', function () { last = sourceBtn[0]; scroll.update(sourceBtn, true); });
         voiceBtn.on('hover:focus', function () { last = voiceBtn[0]; scroll.update(voiceBtn, true); });
 
+        // После плеера: новые отметки и фокус на следующей серии
+        // Окно не на экране — перерисуем, когда вернутся на него
+        var stale = false;
+        function redraw() { stale = false; probed = null; drawnKey = ''; last = null; draw(); }
+        var view = { remark: function () { if (!tiles.length) return; if (active) redraw(); else stale = true; } };
+
         this.create = function () {
+            seriesViews.push(view);
             scroll.append(head);
             scroll.append(status);
             scroll.append(sourceBtn);
@@ -4574,12 +5339,13 @@
 
         this.start = function () {
             active = true;
+            if (stale) redraw();
             Lampa.Controller.add('content', {
                 toggle: focus,
-                up: function () { moved = true; if (Navigator.canmove('up')) Navigator.move('up'); else Lampa.Controller.toggle('head'); },
-                down: function () { moved = true; Navigator.move('down'); },
-                left: function () { moved = true; if (Navigator.canmove('left')) Navigator.move('left'); else Lampa.Controller.toggle('menu'); },
-                right: function () { moved = true; Navigator.move('right'); },
+                up: function () { moved = true; lock(); if (Navigator.canmove('up')) Navigator.move('up'); else Lampa.Controller.toggle('head'); },
+                down: function () { moved = true; lock(); Navigator.move('down'); },
+                left: function () { moved = true; lock(); if (Navigator.canmove('left')) Navigator.move('left'); else Lampa.Controller.toggle('menu'); },
+                right: function () { moved = true; lock(); Navigator.move('right'); },
                 back: function () { Lampa.Activity.backward(); }
             });
             Lampa.Controller.toggle('content');
@@ -4593,6 +5359,8 @@
             clearTimeout(timer);
             var i = rec.listeners.indexOf(changed);
             if (i >= 0) rec.listeners.splice(i, 1);
+            var j = seriesViews.indexOf(view);
+            if (j >= 0) seriesViews.splice(j, 1);
             scroll.destroy();
             files.destroy();
         };
@@ -4768,7 +5536,12 @@
                 });
                 return same && year && y === year;
             });
-            if (items.length === 1) fit = items;
+            // Единственный результат берём, только если год не спорит (иначе в окно попадёт чужой фильм)
+            if (items.length === 1 && !fit.length) {
+                var d0 = items[0].d || {};
+                var y0 = +(((d0.year || d0.start_date || '') + '').slice(0, 4));
+                if (!year || !y0 || Math.abs(y0 - year) <= 1) fit = items;
+            }
             if (fit.length === 1) {
                 run.folderTried = true;
                 run.loading = false;
@@ -4931,13 +5704,17 @@
         });
     }
 
-    function omPlayVariant(v) {
+    function omPlayVariant(v, movie, hash) {
         var o = v.om;
+        var my = launchSeq;
         omShow(o.run, o.si, o.vi, function (rows) {
             rows = rows || [];
             var hit = rows.filter(function (x) { return x.d && x.d.title === o.title; })[0] || rows[o.idx];
-            if (!hit) return say('Online Mod не открыл видео — выберите другой вариант');
+            if (!hit) { launchFail(my); return say('Online Mod не открыл видео - выберите другой вариант'); }
+            if (movie) ownLaunch = { movie: movie, hash: String(hash), u: Date.now() };
             $(hit.el).trigger('hover:enter');
+            // Online Mod кладёт в историю свою копию карточки - следом кладём настоящую
+            if (movie) addHistoryLater(movie);
         }, true);
     }
 
@@ -4962,8 +5739,9 @@
         if (voice && omSkipVoice(voice)) return;
         var v = {
             src: src.name, voices: [bracketVoice(voice) || 'Озвучка'], count: 1, named: 1,
-            h: 0, cam: false, episodes: {}, om: { run: src.om, si: si, vi: vi }
+            h: 0, cam: false, episodes: {}, om: { run: src.om, si: si, vi: vi, name: voice }
         };
+        v.pickVoice = v.voices[0];
         rows.forEach(function (x) {
             var d = x.d || {};
             if (!d.episode || (d.season && +d.season !== s) || omBlocked(d)) return;
@@ -5007,14 +5785,17 @@
 
     function omPlayEpisode(movie, s, e, v) {
         var o = v.om;
+        var my = launchSeq;
         try {
             progress().last[cardKey(movie)] = { hash: String(episodeHash(movie, s, e)), s: s, e: e, u: Date.now() };
             saveProgressSoon();
         } catch (err) {}
         omShow(o.run, o.si, o.vi, function (rows) {
             var hit = (rows || []).filter(function (x) { return x.d && +x.d.episode === e && (!x.d.season || +x.d.season === s); })[0];
-            if (!hit) return say('Online Mod не открыл серию — выберите другой источник');
+            if (!hit) { launchFail(my); return say('Online Mod не открыл серию - выберите другой источник'); }
+            ownLaunch = { movie: movie, hash: String(episodeHash(movie, s, e)), u: Date.now() };
             $(hit.el).trigger('hover:enter');
+            addHistoryLater(movie);
         }, true);
     }
 
@@ -5040,7 +5821,21 @@
             if (forceMenu) return callOriginals();
             if (btn.hasClass('easy-voices-press')) return;
 
-            var go = !enabled(KEY.voices) ? callOriginals : series ? function () { openSeries(movie); } : function () { openVoices(movie, true); };
+            // Последний раз смотрели в моде (например, Z01 через «Источники») — открываем его, как раньше
+            function modWasLast() {
+                if (!enabled(KEY.play)) return false;
+                try {
+                    var mod = loadHistory().mods[cardKey(movie)];
+                    var pick = pickRaw(movie);
+                    return !!(mod && mod.key && mod.via && (!pick || (mod.u || 0) > (pick.u || 0)));
+                } catch (e) { return false; }
+            }
+
+            var open = !enabled(KEY.voices) || modWasLast() ? callOriginals : series ? function () { openSeries(movie); } : function () { openVoices(movie, true); };
+            // Ошибка при открытии не должна оставлять кнопку «нажатой» навсегда
+            function go() {
+                try { open(); } catch (e) { try { console.log('Easy UI', 'Смотреть', e && e.message); } catch (x) {} }
+            }
 
             var mode = motion();
             if (mode === 'off') return go();
@@ -5139,8 +5934,10 @@
                 if (ensure) ensure();
                 else hookVoicesCard(render, movie);
             }
-            guard('все озвучки', hook)();
-            [300, 800, 2000].forEach(function (delay) { setTimeout(guard('все озвучки', hook), delay); });
+            // Сбой на одной карточке не должен выключать кнопку на всех следующих
+            function safeHook() { try { hook(); } catch (err) { try { console.log('Easy UI', 'Смотреть', err && err.message); } catch (x) {} } }
+            safeHook();
+            [300, 800, 2000].forEach(function (delay) { setTimeout(safeHook, delay); });
         }));
 
         // Возврат на карточку (из окна вариантов, мода или плеера)
@@ -5171,24 +5968,24 @@
         });
 
         [
-            [KEY.voices, 'Все озвучки сразу', '«Смотреть» открывает окно со всеми бесплатными серверами: у фильма — варианты с качеством и озвучками, у сериала — серии плиткой, сверху выбор сезона и источника с озвучкой. Кнопки BWA и MODS’s на карточке скрыты, прежний список модов — в «Источниках»'],
-            [KEY.play, '«Смотреть» открывает сразу', 'Запускает мод, выбранный в прошлый раз; остальные — по кнопке «Источники»'],
+            [KEY.voices, 'Все озвучки сразу', '«Смотреть» открывает окно со всеми бесплатными серверами: у фильма - варианты с качеством и озвучками, у сериала - серии плиткой, сверху выбор сезона и источника с озвучкой. Кнопки BWA и MODS’s на карточке скрыты, прежний список модов - в «Источниках»'],
+            [KEY.play, '«Смотреть» открывает сразу', 'Запускает мод, выбранный в прошлый раз; остальные - по кнопке «Источники»'],
             [KEY.shots, 'Скрыть Shots', 'Убирает нарезки с карточки, из меню и с главной'],
-            [KEY.head, 'Шапка: сезон, озвучка, сервер', 'Видимые кнопки с текущим значением. «Назад» в списке серий — сразу к шапке'],
-            [KEY.auto, 'Автоподбор сервера', 'Пустой или зависший сервер — сам переключает на следующий, начиная с проверенных'],
-            [KEY.russian, 'Сначала русская озвучка', 'Если включились субтитры или оригинал — ищет русскую озвучку, а затем другой сервер'],
+            [KEY.head, 'Шапка: сезон, озвучка, сервер', 'Видимые кнопки с текущим значением. «Назад» в списке серий - сразу к шапке'],
+            [KEY.auto, 'Автоподбор сервера', 'Пустой или зависший сервер - сам переключает на следующий, начиная с проверенных'],
+            [KEY.russian, 'Сначала русская озвучка', 'Если включились субтитры или оригинал - ищет русскую озвучку, а затем другой сервер'],
             [KEY.grid, 'Серии плиткой', 'Серии по три в ряд: кадр из серии, номер и название вместо длинного списка'],
-            [KEY.chain, 'Цепочка модов', 'Если мод не нашёл фильм ни на одном сервере — открывает следующий мод'],
+            [KEY.chain, 'Цепочка модов', 'Если мод не нашёл фильм ни на одном сервере - открывает следующий мод'],
             [KEY.voice, 'Озвучка в плеере', 'Смена озвучки через кнопку звука во время просмотра'],
             [KEY.tracks, 'Озвучки внутри видео', 'Запоминает серверы, у которых все озвучки и субтитры переключаются прямо в плеере, и показывает это в шапке и в списке серверов'],
             [KEY.resume, 'Место просмотра и последняя серия', 'Помнит серию и минуту, показывает их на карточке и в списке серий; передаёт место и субтитры плееру Apple TV'],
-            [KEY.card, 'Новая карточка фильма', 'Всё внизу поверх фона, большая «Смотреть», эмоции под названием, постер — отдельной кнопкой'],
+            [KEY.card, 'Новая карточка фильма', 'Всё внизу поверх фона, большая «Смотреть», эмоции под названием, постер - отдельной кнопкой'],
             [KEY.priority, 'Скрыть кнопку приоритетного источника', 'Убирает с карточки отдельную кнопку источника слева от «Смотреть»'],
-            [KEY.home, 'Главная: сначала история', 'Первым рядом — фильмы и сериалы, которые смотрели последними; ряд плиток «Главная, Избранное, История…» убран'],
+            [KEY.home, 'Главная: сначала история', 'Первым рядом - фильмы и сериалы, которые смотрели последними; ряд плиток «Главная, Избранное, История…» убран'],
             [KEY.smooth, 'Плавность', 'Ленты тормозят мягче, страницы появляются плавно'],
-            [KEY.anchor, 'Якорь для пульта', 'Короткий свайп по сенсору — один шаг; фокус не проскакивает кнопки и не уходит в другой ряд; в меню выбора — ещё спокойнее'],
+            [KEY.anchor, 'Якорь для пульта', 'Короткий свайп по сенсору - один шаг; фокус не проскакивает кнопки и не уходит в другой ряд; в меню выбора - ещё спокойнее'],
             [KEY.look, 'Единый вид', 'Закруглённые кнопки во всех модах, заметный фокус, мягкие плашки на постерах, одна анимация загрузки, без лишних надписей'],
-            [KEY.large, 'Крупный режим', 'Всё на 15 % больше — для дальнего дивана'],
+            [KEY.large, 'Крупный режим', 'Всё на 15 % больше - для дальнего дивана'],
             [KEY.dim, 'Вечерний режим', 'С 21:00 до 7:00 экран чуть темнее; видео не затемняется'],
             [KEY.sound, 'Звук нажатия', 'Тихий щелчок при выборе кнопки'],
             [KEY.quiet, 'Тихий режим', 'Не показывать всплывающие сообщения плагина']
@@ -5204,7 +6001,7 @@
         Lampa.SettingsApi.addParam({
             component: 'easy_ui',
             param: { name: 'easy_ui_motion', type: 'select', values: { full: 'Полная', light: 'Упрощённая', off: 'Без анимации' }, default: 'full' },
-            field: { name: 'Анимация', description: 'Полная: фон карточки подъезжает, затем появляются кнопки; после «Смотреть» — полёт в постер. Упрощённая — быстрее и меньше' }
+            field: { name: 'Анимация', description: 'Полная: фон карточки подъезжает, затем появляются кнопки; после «Смотреть» - полёт в постер. Упрощённая - быстрее и меньше' }
         });
 
         Lampa.SettingsApi.addParam({
@@ -5229,7 +6026,7 @@
         Lampa.SettingsApi.addParam({
             component: 'easy_ui',
             param: { name: 'easy_ui_reset', type: 'button' },
-            field: { name: 'Сбросить всё как было', description: 'Вернуть настройки плагина к начальным. Перед сбросом сохраняется снимок — сброс можно отменить' },
+            field: { name: 'Сбросить всё как было', description: 'Вернуть настройки плагина к начальным. Перед сбросом сохраняется снимок - сброс можно отменить' },
             onChange: openReset
         });
 
@@ -5254,7 +6051,7 @@
     }
 
     function dataKeys() {
-        return [HISTORY_KEY, PROGRESS_KEY, LAST_SOURCE];
+        return [HISTORY_KEY, PROGRESS_KEY, LAST_SOURCE, PICKS_KEY];
     }
 
     function takeSnapshot() {
@@ -5314,8 +6111,8 @@
         items.push({
             title: 'Копия, которая переживёт переустановку',
             subtitle: account
-                ? 'Настройки Lampa → Аккаунт → Резервная копия → Сохранить. Данные плагина входят в неё; вернуть — там же, «Загрузить»'
-                : 'Нужен вход в аккаунт CUB: Настройки Lampa → Аккаунт. Потом там же «Резервная копия» — данные плагина входят в неё',
+                ? 'Настройки Lampa → Аккаунт → Резервная копия → Сохранить. Данные плагина входят в неё; вернуть - там же, «Загрузить»'
+                : 'Нужен вход в аккаунт CUB: Настройки Lampa → Аккаунт. Потом там же «Резервная копия» - данные плагина входят в неё',
             act: 'info'
         });
 
@@ -5364,6 +6161,7 @@
                         Lampa.Storage.set(HISTORY_KEY, {});
                         Lampa.Storage.set(PROGRESS_KEY, {});
                         Lampa.Storage.set(LAST_SOURCE, '');
+                        Lampa.Storage.set(PICKS_KEY, {});
                         progressData = null;
                     }
 
@@ -5454,6 +6252,7 @@
         safe('«Назад» к шапке', wrapController);
         safe('названия', watchWords);
         safe('плеер', watchPlayer);
+        safe('выбор плеера', wrapPlayerField);
         safe('место просмотра', watchProgress);
         safe('озвучки в видео', watchTracks);
         safe('серии', trackRows);
@@ -5479,7 +6278,7 @@
         // Видно, что плагин загрузился и какой он версии
         setTimeout(function () {
             if (problems.length) {
-                Lampa.Noty.show('Удобный интерфейс ' + VERSION + ': не запустилось — ' + problems.join(', '));
+                Lampa.Noty.show('Удобный интерфейс ' + VERSION + ': не запустилось - ' + problems.join(', '));
                 return;
             }
 
